@@ -12,7 +12,7 @@ use x11rb::{
     connection::Connection,
     protocol::{
         xinput::{
-            ConnectionExt as XInputConnectionExt, DeviceUse, EventMask, XIEventMask,
+            ConnectionExt as XInputConnectionExt, DeviceType, EventMask, XIEventMask,
         },
         xkb as x11_xkb,
         xkb::ConnectionExt as XkbConnectionExt,
@@ -393,7 +393,7 @@ impl X11SessionConnection {
         let keyboard_device_id = devices
             .infos
             .iter()
-            .find(|device| device.type_ == DeviceUse::IS_X_KEYBOARD)
+            .find(|device| device.type_ == DeviceType::MASTER_KEYBOARD)
             .map(|device| device.deviceid)
             .ok_or_else(|| "X server has no XI2 master keyboard".to_owned())?;
 
