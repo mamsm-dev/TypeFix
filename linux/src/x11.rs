@@ -12,7 +12,7 @@ use x11rb::{
     connection::Connection,
     protocol::{
         xinput::{
-            ConnectionExt as XInputConnectionExt, EventMask, XIEventMask,
+            ConnectionExt as XInputConnectionExt, DeviceType, EventMask, XIEventMask,
         },
         xkb as x11_xkb,
         xkb::ConnectionExt as XkbConnectionExt,
@@ -22,6 +22,33 @@ use x11rb::{
 };
 use xkbcommon::xkb;
 
+/// Resolve the configured English and Persian XKB groups. Prefer US English
+/// when the server reports its RMLVO code; when reading a server keymap dump,
+/// accept its human-readable group names as well. Other non-Persian layouts
+/// (for example German QWERTZ) remain valid English-side physical layouts.
+pub fn english_persian_groups(layouts: &[String]) -> Result<(u32, u32), String> {
+    let is_persian = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        name == "ir" || name.contains("persian") || name.contains("farsi")
+    };
+    let is_us_english = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        name == "us" || name.contains("english") || name.contains("united states")
+    };
+    let persian = layouts
+        .iter()
+        .position(|name| is_persian(name))
+        .ok_or_else(|| format!(
+            "no Persian keyboard group is configured; reported XKB groups: {layouts:?}"
+        ))?;
+    let english = layouts
+        .iter()
+        .position(|name| is_us_english(name))
+        .or_else(|| layouts.iter().position(|name| !is_persian(name)))
+        .ok_or_else(|| "no English-side keyboard group is configured".to_owned())?;
+    Ok((english as u32, persian as u32))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XkbConfig {
     pub rules: String,
@@ -29,6 +56,9 @@ pub struct XkbConfig {
     pub layouts: Vec<String>,
     pub variants: Vec<String>,
     pub options: String,
+    /// Exact XKB keymap text dumped from the selected X11 master keyboard.
+    /// When present, compile this instead of reconstructing from RMLVO names.
+    pub keymap_source: Option<String>,
 }
 
 impl XkbConfig {
@@ -59,35 +89,76 @@ impl XkbConfig {
             layouts,
             variants,
             options: fields.get("options").cloned().unwrap_or_default(),
+            keymap_source: None,
         })
     }
 
-    pub fn from_current_session() -> Result<Self, String> {
-        let output = Command::new("setxkbmap")
-            .arg("-query")
-            .output()
-            .map_err(|e| format!("could not run setxkbmap -query: {e}"))?;
-        if !output.status.success() {
-            return Err("setxkbmap -query failed".into());
+    fn from_xkbcomp_output(source: &str) -> Result<Self, String> {
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let keymap = xkb::Keymap::new_from_string(
+            &context,
+            source.to_owned(),
+            xkb::KEYMAP_FORMAT_TEXT_V1,
+            xkb::KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .ok_or_else(|| "libxkbcommon could not parse the X11 server keymap dump".to_owned())?;
+        let layouts = (0..keymap.num_layouts())
+            .map(|index| keymap.layout_get_name(index).to_owned())
+            .collect::<Vec<_>>();
+        if layouts.is_empty() {
+            return Err("X11 server keymap did not contain any named layout groups".into());
         }
-        let text = String::from_utf8(output.stdout)
-            .map_err(|_| "setxkbmap returned non-UTF-8 output".to_owned())?;
-        Self::from_query_output(&text)
+        Ok(Self {
+            rules: String::new(),
+            model: String::new(),
+            layouts,
+            variants: Vec::new(),
+            options: String::new(),
+            keymap_source: Some(source.to_owned()),
+        })
+    }
+
+    pub fn from_current_session(device_id: u16) -> Result<Self, String> {
+        // Dump the actual master-device map instead of rebuilding from the
+        // core keyboard's RMLVO query. This preserves per-device/custom maps.
+        let display = std::env::var("DISPLAY")
+            .map_err(|_| "DISPLAY is not set for the X11 session".to_owned())?;
+        let device = device_id.to_string();
+        let output = Command::new("xkbcomp")
+            .args(["-xkb", "-i", &device, &display, "-"])
+            .output()
+            .map_err(|e| format!("could not dump XKB map for master keyboard {device_id}: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("xkbcomp failed to dump master keyboard {device_id}: {stderr}"));
+        }
+        let source = String::from_utf8(output.stdout)
+            .map_err(|_| "xkbcomp returned non-UTF-8 keymap data".to_owned())?;
+        Self::from_xkbcomp_output(&source)
     }
 
     pub fn compile(&self) -> Result<XkbKeymap, String> {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let layout = self.layouts.join(",");
-        let variant = self.variants.join(",");
-        let keymap = xkb::Keymap::new_from_names(
-            &context,
-            &self.rules,
-            &self.model,
-            &layout,
-            &variant,
-            Some(self.options.clone()),
-            xkb::KEYMAP_COMPILE_NO_FLAGS,
-        )
+        let keymap = if let Some(source) = &self.keymap_source {
+            xkb::Keymap::new_from_string(
+                &context,
+                source.clone(),
+                xkb::KEYMAP_FORMAT_TEXT_V1,
+                xkb::KEYMAP_COMPILE_NO_FLAGS,
+            )
+        } else {
+            let layout = self.layouts.join(",");
+            let variant = self.variants.join(",");
+            xkb::Keymap::new_from_names(
+                &context,
+                &self.rules,
+                &self.model,
+                &layout,
+                &variant,
+                Some(self.options.clone()),
+                xkb::KEYMAP_COMPILE_NO_FLAGS,
+            )
+        }
         .ok_or_else(|| "libxkbcommon could not compile the active XKB layout".to_owned())?;
         Ok(XkbKeymap { keymap })
     }
@@ -200,6 +271,60 @@ impl XkbKeymap {
         (!text.is_empty() && !text.chars().any(char::is_control)).then_some(text)
     }
 
+    /// Build a physical-key conversion map between two XKB layout groups.
+    ///
+    /// Both the unshifted and Shift levels are sampled. If a source character
+    /// is produced by more than one physical key/level, it is omitted rather
+    /// than mapped arbitrarily. This avoids silently corrupting ambiguous
+    /// layouts. The caller must choose the intended language groups.
+    pub fn layout_map(
+        &self,
+        source_group: u32,
+        target_group: u32,
+    ) -> Result<crate::LayoutMap, String> {
+        let group_count = self.layout_count();
+        if source_group >= group_count {
+            return Err(format!("source XKB group {source_group} is out of range ({group_count} groups)"));
+        }
+        if target_group >= group_count {
+            return Err(format!("target XKB group {target_group} is out of range ({group_count} groups)"));
+        }
+        if source_group == target_group {
+            return Err("source and target XKB groups must be different".into());
+        }
+
+        let mut candidates: std::collections::HashMap<char, Option<String>> =
+            std::collections::HashMap::new();
+        for keycode in 8u8..=255u8 {
+            for modifiers in [0u32, 1u32] {
+                let Some(source) = self.translate_keycode(keycode, source_group, modifiers) else {
+                    continue;
+                };
+                let mut chars = source.chars();
+                let Some(source_char) = chars.next() else { continue };
+                if chars.next().is_some() || source_char.is_whitespace() || source_char.is_control() {
+                    continue;
+                }
+                let Some(target) = self.translate_keycode(keycode, target_group, modifiers) else {
+                    continue;
+                };
+
+                candidates
+                    .entry(source_char)
+                    .and_modify(|candidate| *candidate = None)
+                    .or_insert(Some(target));
+            }
+        }
+
+        let mut map = crate::LayoutMap::default();
+        for (source, target) in candidates {
+            if let Some(target) = target {
+                map.insert(source, target);
+            }
+        }
+        Ok(map)
+    }
+
     pub fn layout_count(&self) -> u32 {
         self.keymap.num_layouts()
     }
@@ -287,6 +412,9 @@ pub struct X11SessionConnection {
     connection: RustConnection,
     pub screen_number: usize,
     pub xi2_version: (u16, u16),
+    /// The primary XI2 master keyboard used for event selection and XKB lookup.
+    /// Additional master keyboards (multi-seat X servers) are not yet supported.
+    pub keyboard_device_id: u16,
     pub config: XkbConfig,
     pub keymap: XkbKeymap,
 }
@@ -306,18 +434,42 @@ impl X11SessionConnection {
             return Err("XInput2 version 2.0 or newer is required".into());
         }
 
-        let config = XkbConfig::from_current_session()?;
+        let devices = connection
+            .xinput_xi_query_device(1u16) // XIAllMasterDevices
+            .map_err(|e| format!("could not query XI2 master devices: {e}"))?
+            .reply()
+            .map_err(|e| format!("XI2 master-device query failed: {e}"))?;
+        let keyboard_device_id = devices
+            .infos
+            .iter()
+            .find(|device| device.type_ == DeviceType::MASTER_KEYBOARD)
+            .map(|device| device.deviceid)
+            .ok_or_else(|| "X server has no XI2 master keyboard".to_owned())?;
+
+        let config = XkbConfig::from_current_session(keyboard_device_id)?;
         let keymap = config.compile()?;
         Ok(Self {
             connection,
             screen_number,
             xi2_version: (version.major_version, version.minor_version),
+            keyboard_device_id,
             config,
             keymap,
         })
     }
 
-    /// Explicitly enables global raw keycode observation for all master devices.
+    /// Build a conversion map from the currently compiled session keymap.
+    /// Rebuild this map after an XKB map/new-keyboard notification.
+    pub fn layout_map(&self, source: crate::Language) -> Result<crate::LayoutMap, String> {
+        let (english, persian) = english_persian_groups(&self.config.layouts)?;
+        let (from, to) = match source {
+            crate::Language::English => (english, persian),
+            crate::Language::Persian => (persian, english),
+        };
+        self.keymap.layout_map(from, to)
+    }
+
+    /// Explicitly enables raw keycode observation for the selected primary master keyboard.
     ///
     /// This is opt-in and must not be called by the probe or silently at startup.
     /// X11 raw events are server-wide and do not provide strong per-application
@@ -329,8 +481,8 @@ impl X11SessionConnection {
             .xinput_xi_select_events(
                 root,
                 &[EventMask {
-                    // XIAllMasterDevices is device ID 1 in the XI2 protocol.
-                    deviceid: 1,
+                    // Restrict observation to the master keyboard whose XKB map we compiled.
+                    deviceid: self.keyboard_device_id,
                     mask: vec![mask],
                 }],
             )
@@ -354,7 +506,7 @@ impl X11SessionConnection {
             .xinput_xi_select_events(
                 root,
                 &[EventMask {
-                    deviceid: 1, // XIAllMasterDevices
+                    deviceid: self.keyboard_device_id,
                     mask: vec![mask],
                 }],
             )
@@ -378,7 +530,7 @@ impl X11SessionConnection {
             .xinput_xi_select_events(
                 root,
                 &[EventMask {
-                    deviceid: 1, // XIAllMasterDevices
+                    deviceid: self.keyboard_device_id,
                     mask: vec![mask],
                 }],
             )
@@ -419,7 +571,7 @@ impl X11SessionConnection {
             .xinput_xi_select_events(
                 root,
                 &[EventMask {
-                    deviceid: 1, // XIAllMasterDevices
+                    deviceid: self.keyboard_device_id,
                     mask: vec![mask],
                 }],
             )
@@ -431,7 +583,7 @@ impl X11SessionConnection {
             .map_err(|e| format!("could not flush XI2 session event selection: {e}"))
     }
 
-    /// Selects XKB map and core-keyboard replacement notifications.
+    /// Selects XKB map and keyboard-replacement notifications for the selected master keyboard.
     ///
     /// The caller should refresh the compiled XKB keymap after receiving
     /// `X11SessionEvent::KeymapChanged`. This subscription is explicit.
@@ -470,7 +622,7 @@ impl X11SessionConnection {
             | x11_xkb::EventType::NEW_KEYBOARD_NOTIFY;
         self.connection
             .xkb_select_events(
-                x11_xkb::ID::USE_CORE_KBD.into(),
+                self.keyboard_device_id.into(),
                 x11_xkb::EventType::from(0u16),
                 events,
                 map_parts,
@@ -490,7 +642,7 @@ impl X11SessionConnection {
     /// Call after receiving `X11SessionEvent::KeymapChanged`; pending Compose
     /// state should also be reset by handling the event's session reset mapping.
     pub fn refresh_keymap(&mut self) -> Result<(), String> {
-        let config = XkbConfig::from_current_session()?;
+        let config = XkbConfig::from_current_session(self.keyboard_device_id)?;
         let keymap = config.compile()?;
         self.config = config;
         self.keymap = keymap;
@@ -532,6 +684,27 @@ impl X11SessionConnection {
         }
     }
 
+    /// Dispatch one event and refresh the conversion map after an XKB map change.
+    ///
+    /// The plain handle_session_event method refreshes the XKB translator but
+    /// cannot update a caller-owned immutable map. The foreground loop uses
+    /// this method so both the translator and character map track one keymap.
+    pub fn handle_session_event_with_map_refresh(
+        &mut self,
+        session: &mut crate::session::ComposedTypingSession,
+        event: X11SessionEvent,
+        dicts: &crate::Dictionaries,
+        source: crate::Language,
+        map: &mut crate::LayoutMap,
+    ) -> Result<crate::session::SessionAction, String> {
+        let keymap_changed = matches!(&event, X11SessionEvent::KeymapChanged(_));
+        let action = self.handle_session_event(session, event, dicts, source, map)?;
+        if keymap_changed {
+            *map = self.layout_map(source)?;
+        }
+        Ok(action)
+    }
+
     /// Run an explicitly invoked foreground session loop.
     ///
     /// This enables the XI2 key/focus and XKB map subscriptions, dispatches
@@ -544,7 +717,6 @@ impl X11SessionConnection {
         session: &mut crate::session::ComposedTypingSession,
         dicts: &crate::Dictionaries,
         source: crate::Language,
-        map: &crate::LayoutMap,
         mut on_action: OnAction,
         mut should_stop: ShouldStop,
     ) -> Result<(), String>
@@ -554,10 +726,20 @@ impl X11SessionConnection {
     {
         self.subscribe_session_events()?;
         self.subscribe_xkb_map_events()?;
+        // Build from this connection's keymap, not from a map created on a
+        // different connection before the worker started. This closes the
+        // startup race where the user's layout changes between those steps.
+        let mut active_map = self.layout_map(source)?;
 
         while !should_stop() {
             if let Some(event) = self.poll_for_session_event()? {
-                let action = self.handle_session_event(session, event, dicts, source, map)?;
+                let action = self.handle_session_event_with_map_refresh(
+                    session,
+                    event,
+                    dicts,
+                    source,
+                    &mut active_map,
+                )?;
                 if !matches!(action, crate::session::SessionAction::None) {
                     on_action(action);
                 }
@@ -569,13 +751,16 @@ impl X11SessionConnection {
     }
 
     /// Builds a session key event from an XI2 raw key event. Raw events have no
-    /// modifier/group snapshot, so for key presses the current effective XKB
-    /// state is queried from the server. Releases are ignored by the session
-    /// and need no state.
+    /// modifier/group snapshot, so the current XKB state is queried for that
+    /// event's master keyboard. This is a post-event state query, not a
+    /// timestamped XI2 snapshot; rapid queued input can still race this query.
+    /// Keep device and source IDs distinct: the master owns effective XKB state,
+    /// while source_id identifies the physical/virtual slave that generated it.
     fn session_key_from_raw(
         &self,
         detail: u32,
         device_id: u16,
+        source_id: u16,
         timestamp: u32,
         pressed: bool,
     ) -> Result<X11SessionEvent, String> {
@@ -583,7 +768,7 @@ impl X11SessionConnection {
             .map_err(|_| "XI2 keycode is outside the XKB keycode range".to_owned())?;
         let (effective_modifiers, effective_group) = if pressed {
             let state = self.connection
-                .xkb_get_state(x11_xkb::ID::USE_CORE_KBD.into())
+                .xkb_get_state(device_id.into())
                 .map_err(|e| format!("could not query XKB state: {e}"))?
                 .reply()
                 .map_err(|e| format!("XKB state query failed: {e}"))?;
@@ -594,7 +779,7 @@ impl X11SessionConnection {
         Ok(X11SessionEvent::Key(X11KeyEvent {
             keycode,
             device_id,
-            source_id: device_id,
+            source_id,
             timestamp,
             pressed,
             effective_modifiers,
@@ -613,10 +798,22 @@ impl X11SessionConnection {
             };
             let decoded = match event {
                 Event::XinputRawKeyPress(event) => {
-                    Some(self.session_key_from_raw(event.detail, event.deviceid, event.time, true)?)
+                    Some(self.session_key_from_raw(
+                        event.detail,
+                        event.deviceid,
+                        event.sourceid,
+                        event.time,
+                        true,
+                    )?)
                 }
                 Event::XinputRawKeyRelease(event) => {
-                    Some(self.session_key_from_raw(event.detail, event.deviceid, event.time, false)?)
+                    Some(self.session_key_from_raw(
+                        event.detail,
+                        event.deviceid,
+                        event.sourceid,
+                        event.time,
+                        false,
+                    )?)
                 }
                 Event::XinputKeyPress(event) => {
                     let keycode = u8::try_from(event.detail)
@@ -749,6 +946,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("xkb-data and libxkbcommon installed");
         let mut compose = ComposeProcessor::from_buffer("", "en_US.UTF-8")
@@ -776,6 +974,7 @@ mod tests {
             layouts: vec!["us".into()],
             variants: vec!["".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US XKB keymap compiles");
         let mut compose = ComposeProcessor::from_buffer("", "en_US.UTF-8")
@@ -813,6 +1012,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US/Persian keymap compiles");
         let mut compose = ComposeProcessor::from_buffer("", "en_US.UTF-8")
@@ -874,6 +1074,7 @@ mod tests {
             layouts: vec!["us".into()],
             variants: vec!["intl".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("us intl keymap compiles");
         let mut compose = ComposeProcessor::from_buffer(
@@ -937,6 +1138,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("xkb-data and libxkbcommon installed");
         assert_eq!(keymap.translate_keycode(38, 0, 0).as_deref(), Some("a"));
@@ -951,6 +1153,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("xkb-data and libxkbcommon installed");
 
@@ -969,12 +1172,87 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("xkb-data and libxkbcommon installed");
 
         // The active Persian group remains selected while the effective
         // modifier mask is passed through the same translation path.
         assert_eq!(keymap.translate_keycode(38, 1, 0).as_deref(), Some("ش"));
+    }
+
+    #[test]
+    fn builds_shift_aware_layout_maps_in_both_english_persian_directions() {
+        let config = XkbConfig {
+            rules: "evdev".into(),
+            model: "pc105".into(),
+            layouts: vec!["us".into(), "ir".into()],
+            variants: vec!["".into(), "".into()],
+            options: String::new(),
+            keymap_source: None,
+        };
+        let keymap = config.compile().expect("US/Persian XKB keymap compiles");
+
+        let to_persian = keymap.layout_map(0, 1).expect("US to Persian groups are valid");
+        let to_english = keymap.layout_map(1, 0).expect("Persian to US groups are valid");
+        assert_eq!(to_persian.convert("sghl"), "سلام");
+        assert_eq!(to_english.convert("سلام"), "sghl");
+
+        let shifted_persian = keymap
+            .translate_keycode(39, 1, 1)
+            .expect("Persian Shift+S produces printable text");
+        assert_eq!(to_persian.convert("S"), shifted_persian);
+        assert_eq!(to_english.convert(&shifted_persian), "S");
+    }
+
+    #[test]
+    fn rejects_invalid_or_identical_layout_map_groups() {
+        let config = XkbConfig {
+            rules: "evdev".into(),
+            model: "pc105".into(),
+            layouts: vec!["us".into(), "ir".into()],
+            variants: vec!["".into(), "".into()],
+            options: String::new(),
+            keymap_source: None,
+        };
+        let keymap = config.compile().expect("US/Persian XKB keymap compiles");
+
+        assert!(keymap.layout_map(0, 2).is_err());
+        assert!(keymap.layout_map(2, 0).is_err());
+        assert!(keymap.layout_map(1, 1).is_err());
+    }
+
+    #[test]
+    fn builds_bidirectional_layout_maps_for_german_qwertz() {
+        let config = XkbConfig {
+            rules: "evdev".into(),
+            model: "pc105".into(),
+            layouts: vec!["us".into(), "de".into()],
+            variants: vec!["".into(), "".into()],
+            options: String::new(),
+            keymap_source: None,
+        };
+        let keymap = config.compile().expect("US/German XKB keymap compiles");
+
+        let to_german = keymap.layout_map(0, 1).expect("US to German groups are valid");
+        let to_us = keymap.layout_map(1, 0).expect("German to US groups are valid");
+        assert_eq!(to_german.convert("yzYZ"), "zyZY");
+        assert_eq!(to_us.convert("zyZY"), "yzYZ");
+    }
+
+    #[test]
+    fn resolves_english_group_when_us_is_not_configured() {
+        let layouts = vec!["de".to_owned(), "ir".to_owned()];
+        assert_eq!(english_persian_groups(&layouts).unwrap(), (0, 1));
+        assert_eq!(
+            english_persian_groups(&["German".to_owned(), "Persian".to_owned()]).unwrap(),
+            (0, 1)
+        );
+        assert_eq!(
+            english_persian_groups(&["English (US)".to_owned(), "Persian".to_owned()]).unwrap(),
+            (0, 1)
+        );
+        assert!(english_persian_groups(&["ir".to_owned()]).is_err());
     }
 
     #[test]
@@ -985,6 +1263,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US/Persian XKB keymap compiles");
 
@@ -1013,6 +1292,7 @@ mod tests {
             layouts: vec!["us".into(), "de".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US/German XKB keymap compiles");
 

@@ -10,13 +10,13 @@ The first target is KDE Plasma on X11, followed by GNOME and XFCE. Desktop detec
 
 ### X11
 
-The X11 backend provides an unprivileged connection, XI2 session-event subscriptions, XKB keymap translation, Compose/dead-key processing, focus lifecycle handling, and explicit keymap refresh.
+The X11 backend provides an unprivileged connection, XI2 session-event subscriptions, XKB keymap translation, Compose/dead-key processing, focus lifecycle handling, and keymap refresh. It discovers the primary XI2 master keyboard and dumps that device's active keymap with `xkbcomp -xkb -i <id> $DISPLAY -` and compiles the returned XKB text directly with libxkbcommon; event selection and XKB map notifications use the same device ID. This avoids accidentally compiling the core keyboard's map when it differs from the event-producing master keyboard. Multi-seat X servers with multiple master keyboards are not yet supported. The foreground session loop also rebuilds its English/Persian physical-key conversion map when the XKB layout groups change.
 
 The `X11SessionConnection::run_session_loop()` API is an explicitly invoked foreground loop. It subscribes to key/focus and XKB map-change events, dispatches them into `ComposedTypingSession`, and passes non-empty session actions to a callback supplied by the caller. It does not create a daemon, UI, tray icon, or automatic startup entry, and it does not inject or replace text.
 
-Automated Xvfb tests cover event delivery, layout-group/modifier snapshots, keymap refresh, lifecycle resets, and an end-to-end English-to-Persian suggestion path. These tests do not replace validation in a real KDE/X11 desktop session. Key-repeat behavior, custom server keymaps, and broader hardware/layout combinations still require validation.
+Automated Xvfb tests cover primary master/source device identity, device-event modifier/group snapshots, device-specific keymap dump/refresh including conversion-map rebuilding, lifecycle resets, and an end-to-end English-to-Persian suggestion path. Each integration test runs in its own Xvfb server because the tests mutate device-specific XKB and focus state; this prevents one test's keyboard map from contaminating the next. These tests do not replace validation in a real KDE/X11 desktop session. Key-repeat behavior, custom server keymaps, and broader hardware/layout combinations still require validation.
 
-X11 event visibility is server-wide. It offers neither strong per-application isolation nor reliable password-field detection. The session loop must remain an explicit user action and must not be described as secure-input-aware.
+X11 event visibility is server-wide. It offers neither strong per-application isolation nor reliable password-field detection. The combined raw-event path queries the current XKB state of the event's master keyboard because XI2 raw events carry no modifier/group snapshot; that query is not timestamped and can race with rapidly queued input. The separate device-event path carries event-time snapshots but may not propagate while another client owns focus. The session loop must remain an explicit user action and must not be described as secure-input-aware.
 
 ### Wayland
 
@@ -36,7 +36,7 @@ Input-method support depends on the active input method and on applications acce
 
 ## Implementation status
 
-Implemented: shared English/Persian detection; backend-neutral typing and Compose state; X11/XInput2 event delivery; XKB translation using server-supplied modifier/group snapshots; key classification; focus and keymap-change handling; and a callback-driven foreground session loop.
+Implemented: shared English/Persian detection; backend-neutral typing and Compose state; X11/XInput2 event delivery; XKB translation; focus and keymap-change handling; conversion-map rebuilding after layout changes; and a callback-driven foreground session loop. Raw-event modifier/group state remains a post-event master-keyboard query rather than an event-time snapshot.
 
 Not implemented: tray/menu UI, Wayland/IBus, and Fcitx5. Selected-text replacement uses clipboard + Shift+Insert and is only lightly tested across applications. Suggestions are shown as desktop notifications by the foreground `typefix` binary.
 
@@ -50,7 +50,7 @@ The Linux implementation uses the shared English and Persian word-frequency file
 
 `src/bin/typefix_gui.rs` (cargo feature `gui`, GTK 3) is the main way to configure TypeFix. It owns a `service::Service`, which runs the shortcut worker (and the optional suggestion worker) on their own threads with their own X11 connections, so a new shortcut can be applied without restarting. The shortcut recorder reads the pressed combination from GDK (key name from the first layout group, so it reads the same under the Persian layout), validates it with `shortcut::Shortcut::parse`, and falls back to the previous shortcut if the grab fails. Settings are written to `~/.config/typefix/config` (`config.rs`). The window uses a custom CSS provider with accent `#18B0B0` and separate light/dark palettes; "system" asks `gsettings` for the desktop's color scheme. The interface is available in English and Persian (right-to-left). Closing the window only hides it; the process keeps the application alive, a second launch presents the existing window, and a tray icon (`ksni`, StatusNotifierItem over D-Bus, icon sent as pixels) offers Open/Quit. The tray runs on its own thread and talks to the GTK thread through a channel.
 
-CI (`linux-ui-preview.yml`) starts the window under Xvfb for the four theme/language combinations and publishes screenshots to the `ui-previews` branch for review.
+CI (`linux-ui-preview.yml`) starts the window under Xvfb for the four theme/language combinations and attaches screenshots to the workflow run as artifacts; it does not rewrite a shared preview branch.
 
 ## The `typefix` app
 
@@ -59,7 +59,7 @@ CI (`linux-ui-preview.yml`) starts the window under Xvfb for the four theme/lang
 - **Shortcut mode (default).** `hotkey.rs` passively grabs one configurable key combination (default `Ctrl+Alt+Space`, set with `--shortcut` or `~/.config/typefix/config`, parsed by `shortcut.rs`/`config.rs`). On a press it waits for the modifiers to be released, reads the PRIMARY selection (`arboard`), converts it with `convert.rs` (direction detected from the text, layout maps built from the active XKB groups: `us` or the first non-`ir` layout, and `ir`), puts the result on PRIMARY and CLIPBOARD, sends one synthetic Shift+Insert through XTest, and restores the previous clipboard text.
 - **Suggestion mode (`--suggest`, off by default).** Runs `X11SessionConnection::run_session_loop()` on a separate connection and shows each suggestion with `notify-send` (falling back to the terminal). `--source en|fa` selects the direction; dictionaries are found via `--data-dir`, `TYPEFIX_DATA_DIR`, `../share/typefix` next to the binary (AppImage), `/usr/share/typefix`, or the repository's `Resources/`.
 
-Selected and suggested text is kept in memory only. Suggestion text is handed to `notify-send` and thus to the desktop notification service, which may retain it; see [SECURITY.md](SECURITY.md).
+Typed and converted text remains in the in-memory session. Suggestion notifications contain only a generic mismatch warning; the original and converted words are never passed to `notify-send`. See [SECURITY.md](SECURITY.md).
 
 ## Release artifacts
 

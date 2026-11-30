@@ -14,6 +14,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -23,5 +24,24 @@ jobs:
         run: cargo build --manifest-path linux/Cargo.toml --features gui,wayland --bin typefix-gui
       - name: Test shared core
         run: cargo test --manifest-path linux/Cargo.toml --lib --bins
-      - name: Verify XI2 event delivery under Xvfb
-        run: xvfb-run -a cargo test --manifest-path linux/Cargo.toml --test x11_xvfb -- --nocapture
+      - name: Verify XI2 device-map behavior in an isolated Xvfb server
+        run: xvfb-run -a cargo test --manifest-path linux/Cargo.toml --test x11_xvfb xvfb_delivers_xi2_device_key_events_and_tracks_layout_group_switch -- --exact --nocapture
+      - name: Verify each remaining X11 session integration test in a fresh Xvfb server
+        shell: bash
+        run: |
+          set -euo pipefail
+          tests=(
+            xvfb_xi2_focus_selection_on_root_observes_child_focus_transitions
+            x11_session_api_polls_root_propagated_focus_transitions
+            x11_session_api_sees_keys_while_a_client_window_has_focus
+            xkb_map_notifications_allow_keymap_refresh
+            x11_keymap_change_rebuilds_the_session_conversion_map
+            x11_session_dispatch_clears_typing_on_focus_change
+            x11_xvfb_session_dispatch_produces_persian_layout_suggestion
+            x11_foreground_session_loop_reports_suggestion_to_callback
+            x11_xvfb_session_loop_preserves_repeated_key_presses
+          )
+          for test in "${tests[@]}"; do
+            echo "Running ${test} in a fresh Xvfb server"
+            xvfb-run -a cargo test --manifest-path linux/Cargo.toml --test x11_xvfb "${test}" -- --exact --nocapture
+          done
