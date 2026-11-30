@@ -35,7 +35,7 @@ jobs:
             lang=${variant#*-}
             export XDG_CONFIG_HOME="$(mktemp -d)"
             mkdir -p "$XDG_CONFIG_HOME/typefix"
-            printf 'theme = %s\\nlanguage = %s\\n' "$theme" "$lang" > "$XDG_CONFIG_HOME/typefix/config"
+            printf 'theme = %s\nlanguage = %s\n' "$theme" "$lang" > "$XDG_CONFIG_HOME/typefix/config"
             export TYPEFIX_DATA_DIR="$PWD/Resources"
             export SHOT="$PWD/shots/$variant.png"
             xvfb-run -a -s "-screen 0 760x860x24 -noreset" dbus-run-session -- bash -c '
