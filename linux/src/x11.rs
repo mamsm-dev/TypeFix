@@ -12,7 +12,7 @@ use x11rb::{
     connection::Connection,
     protocol::{
         xinput::{
-            ConnectionExt as XInputConnectionExt, EventMask, XIEventMask,
+            ConnectionExt as XInputConnectionExt, DeviceUse, EventMask, XIEventMask,
         },
         xkb as x11_xkb,
         xkb::ConnectionExt as XkbConnectionExt,
@@ -80,13 +80,17 @@ impl XkbConfig {
         })
     }
 
-    pub fn from_current_session() -> Result<Self, String> {
+    pub fn from_current_session(device_id: u16) -> Result<Self, String> {
+        // setxkbmap without -device queries the core keyboard, which can differ
+        // from the XI2 master keyboard that actually owns the observed events.
         let output = Command::new("setxkbmap")
+            .arg("-device")
+            .arg(device_id.to_string())
             .arg("-query")
             .output()
-            .map_err(|e| format!("could not run setxkbmap -query: {e}"))?;
+            .map_err(|e| format!("could not query XKB settings for master keyboard {device_id}: {e}"))?;
         if !output.status.success() {
-            return Err("setxkbmap -query failed".into());
+            return Err(format!("setxkbmap -device {device_id} -query failed"));
         }
         let text = String::from_utf8(output.stdout)
             .map_err(|_| "setxkbmap returned non-UTF-8 output".to_owned())?;
@@ -359,6 +363,9 @@ pub struct X11SessionConnection {
     connection: RustConnection,
     pub screen_number: usize,
     pub xi2_version: (u16, u16),
+    /// The primary XI2 master keyboard used for event selection and XKB lookup.
+    /// Additional master keyboards (multi-seat X servers) are not yet supported.
+    pub keyboard_device_id: u16,
     pub config: XkbConfig,
     pub keymap: XkbKeymap,
 }
@@ -378,12 +385,25 @@ impl X11SessionConnection {
             return Err("XInput2 version 2.0 or newer is required".into());
         }
 
-        let config = XkbConfig::from_current_session()?;
+        let devices = connection
+            .xinput_xi_query_device(1u16) // XIAllMasterDevices
+            .map_err(|e| format!("could not query XI2 master devices: {e}"))?
+            .reply()
+            .map_err(|e| format!("XI2 master-device query failed: {e}"))?;
+        let keyboard_device_id = devices
+            .infos
+            .iter()
+            .find(|device| device.use_ == DeviceUse::MASTER_KEYBOARD)
+            .map(|device| device.deviceid)
+            .ok_or_else(|| "X server has no XI2 master keyboard".to_owned())?;
+
+        let config = XkbConfig::from_current_session(keyboard_device_id)?;
         let keymap = config.compile()?;
         Ok(Self {
             connection,
             screen_number,
             xi2_version: (version.major_version, version.minor_version),
+            keyboard_device_id,
             config,
             keymap,
         })
@@ -412,8 +432,8 @@ impl X11SessionConnection {
             .xinput_xi_select_events(
                 root,
                 &[EventMask {
-                    // XIAllMasterDevices is device ID 1 in the XI2 protocol.
-                    deviceid: 1,
+                    // Restrict observation to the master keyboard whose XKB map we compiled.
+                    deviceid: self.keyboard_device_id,
                     mask: vec![mask],
                 }],
             )
@@ -437,7 +457,7 @@ impl X11SessionConnection {
             .xinput_xi_select_events(
                 root,
                 &[EventMask {
-                    deviceid: 1, // XIAllMasterDevices
+                    deviceid: self.keyboard_device_id,
                     mask: vec![mask],
                 }],
             )
@@ -461,7 +481,7 @@ impl X11SessionConnection {
             .xinput_xi_select_events(
                 root,
                 &[EventMask {
-                    deviceid: 1, // XIAllMasterDevices
+                    deviceid: self.keyboard_device_id,
                     mask: vec![mask],
                 }],
             )
@@ -502,7 +522,7 @@ impl X11SessionConnection {
             .xinput_xi_select_events(
                 root,
                 &[EventMask {
-                    deviceid: 1, // XIAllMasterDevices
+                    deviceid: self.keyboard_device_id,
                     mask: vec![mask],
                 }],
             )
@@ -553,7 +573,7 @@ impl X11SessionConnection {
             | x11_xkb::EventType::NEW_KEYBOARD_NOTIFY;
         self.connection
             .xkb_select_events(
-                x11_xkb::ID::USE_CORE_KBD.into(),
+                self.keyboard_device_id.into(),
                 x11_xkb::EventType::from(0u16),
                 events,
                 map_parts,
@@ -573,7 +593,7 @@ impl X11SessionConnection {
     /// Call after receiving `X11SessionEvent::KeymapChanged`; pending Compose
     /// state should also be reset by handling the event's session reset mapping.
     pub fn refresh_keymap(&mut self) -> Result<(), String> {
-        let config = XkbConfig::from_current_session()?;
+        let config = XkbConfig::from_current_session(self.keyboard_device_id)?;
         let keymap = config.compile()?;
         self.config = config;
         self.keymap = keymap;
