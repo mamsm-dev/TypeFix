@@ -685,6 +685,7 @@ fn x11_foreground_session_loop_reports_suggestion_to_callback() {
     let result = Arc::new(Mutex::new(None::<Suggestion>));
     let callback_result = Arc::clone(&result);
     let stop_result = Arc::clone(&result);
+    let deadline = Instant::now() + Duration::from_secs(5);
     let producer = thread::spawn(|| {
         thread::sleep(Duration::from_millis(150));
         run_xdotool(&["type", "--clearmodifiers", "--delay", "1", "sghl"]);
@@ -700,8 +701,8 @@ fn x11_foreground_session_loop_reports_suggestion_to_callback() {
                 *callback_result.lock().unwrap() = Some(suggestion);
             }
         },
-        move || stop_result.lock().unwrap().is_some(),
-    ).expect("foreground session loop exits after callback receives suggestion");
+        move || stop_result.lock().unwrap().is_some() || Instant::now() >= deadline,
+    ).expect("foreground session loop exits after suggestion or test deadline");
 
     producer.join().unwrap();
     let suggestion = result.lock().unwrap().clone().expect("suggestion callback invoked");
