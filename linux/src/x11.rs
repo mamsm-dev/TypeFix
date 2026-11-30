@@ -114,6 +114,7 @@ impl XkbConfig {
             layouts,
             variants: Vec::new(),
             options: String::new(),
+            keymap_source: None,
             keymap_source: Some(source.to_owned()),
         })
     }
@@ -946,6 +947,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("xkb-data and libxkbcommon installed");
         let mut compose = ComposeProcessor::from_buffer("", "en_US.UTF-8")
@@ -973,6 +975,7 @@ mod tests {
             layouts: vec!["us".into()],
             variants: vec!["".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US XKB keymap compiles");
         let mut compose = ComposeProcessor::from_buffer("", "en_US.UTF-8")
@@ -1010,6 +1013,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US/Persian keymap compiles");
         let mut compose = ComposeProcessor::from_buffer("", "en_US.UTF-8")
@@ -1071,6 +1075,7 @@ mod tests {
             layouts: vec!["us".into()],
             variants: vec!["intl".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("us intl keymap compiles");
         let mut compose = ComposeProcessor::from_buffer(
@@ -1134,6 +1139,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("xkb-data and libxkbcommon installed");
         assert_eq!(keymap.translate_keycode(38, 0, 0).as_deref(), Some("a"));
@@ -1148,6 +1154,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("xkb-data and libxkbcommon installed");
 
@@ -1166,6 +1173,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("xkb-data and libxkbcommon installed");
 
@@ -1182,6 +1190,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US/Persian XKB keymap compiles");
 
@@ -1205,6 +1214,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US/Persian XKB keymap compiles");
 
@@ -1221,6 +1231,7 @@ mod tests {
             layouts: vec!["us".into(), "de".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US/German XKB keymap compiles");
 
@@ -1234,6 +1245,14 @@ mod tests {
     fn resolves_english_group_when_us_is_not_configured() {
         let layouts = vec!["de".to_owned(), "ir".to_owned()];
         assert_eq!(english_persian_groups(&layouts).unwrap(), (0, 1));
+        assert_eq!(
+            english_persian_groups(&["German".to_owned(), "Persian".to_owned()]).unwrap(),
+            (0, 1)
+        );
+        assert_eq!(
+            english_persian_groups(&["English (US)".to_owned(), "Persian".to_owned()]).unwrap(),
+            (0, 1)
+        );
         assert!(english_persian_groups(&["ir".to_owned()]).is_err());
     }
 
@@ -1245,6 +1264,7 @@ mod tests {
             layouts: vec!["us".into(), "ir".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US/Persian XKB keymap compiles");
 
@@ -1273,6 +1293,7 @@ mod tests {
             layouts: vec!["us".into(), "de".into()],
             variants: vec!["".into(), "".into()],
             options: String::new(),
+            keymap_source: None,
         };
         let keymap = config.compile().expect("US/German XKB keymap compiles");
 
