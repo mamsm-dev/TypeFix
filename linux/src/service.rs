@@ -66,6 +66,7 @@ fn wayland_layout_maps() -> Result<(LayoutMap, LayoutMap), String> {
         layouts: layouts.clone(),
         variants: vec![String::new(), String::new()],
         options: String::new(),
+        keymap_source: None,
     };
     let keymap = config.compile()?;
     Ok((
