@@ -38,7 +38,7 @@ fn master_keyboard_id() -> u16 {
     devices
         .infos
         .iter()
-        .find(|device| device.use_ == DeviceUse::MASTER_KEYBOARD)
+        .find(|device| device.type_ == DeviceUse::IS_X_KEYBOARD)
         .map(|device| device.deviceid)
         .expect("Xvfb exposes a master keyboard")
 }
