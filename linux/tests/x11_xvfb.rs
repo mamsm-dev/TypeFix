@@ -247,6 +247,7 @@ fn xvfb_delivers_xi2_device_key_events_and_tracks_layout_group_switch() {
         layouts: vec!["us".into(), "ir".into()],
         variants: vec!["".into(), "".into()],
         options: String::new(),
+            keymap_source: None,
     };
     let keymap = config.compile().expect("compile US/Persian XKB keymap");
     assert_eq!(keymap.translate_keycode(38, 0, 0).as_deref(), Some("a"));
