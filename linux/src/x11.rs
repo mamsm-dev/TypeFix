@@ -393,7 +393,7 @@ impl X11SessionConnection {
         let keyboard_device_id = devices
             .infos
             .iter()
-            .find(|device| device.use_ == DeviceUse::MASTER_KEYBOARD)
+            .find(|device| device.type_ == DeviceUse::IS_X_KEYBOARD)
             .map(|device| device.deviceid)
             .ok_or_else(|| "X server has no XI2 master keyboard".to_owned())?;
 
