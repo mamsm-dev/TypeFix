@@ -114,7 +114,6 @@ impl XkbConfig {
             layouts,
             variants: Vec::new(),
             options: String::new(),
-            keymap_source: None,
             keymap_source: Some(source.to_owned()),
         })
     }
