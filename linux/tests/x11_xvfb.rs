@@ -323,9 +323,6 @@ fn xvfb_xi2_focus_selection_on_root_observes_child_focus_transitions() {
 fn x11_session_api_polls_root_propagated_focus_transitions() {
     let _guard = X11_TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     use typefix_core::x11::{X11SessionConnection, X11SessionEvent};
-
-    set_layout_for_master("us,ir");
-
 let session = X11SessionConnection::connect().expect("connect X11 session API");
     session.subscribe_session_events().expect("subscribe to XI2 key and focus events");
 
@@ -391,9 +388,6 @@ fn x11_session_api_sees_keys_while_a_client_window_has_focus() {
     let _guard = X11_TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     use typefix_core::x11::{X11SessionConnection, X11SessionEvent};
     use x11rb::protocol::xproto::EventMask as CoreEventMask;
-
-    set_layout_for_master("us,ir");
-
 let session = X11SessionConnection::connect().expect("connect X11 session API");
     session.subscribe_session_events().expect("subscribe to session events");
 
@@ -560,9 +554,6 @@ fn x11_session_dispatch_clears_typing_on_focus_change() {
         Dictionaries, Language, LayoutMap,
     };
     use typefix_core::x11::{X11FocusEvent, X11SessionConnection, X11SessionEvent};
-
-    set_layout_for_master("us,ir");
-
 let root = std::env::temp_dir().join(format!("typefix-x11-dispatch-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("en"), "hello\nworld\nwant\n").unwrap();
@@ -616,10 +607,6 @@ fn x11_xvfb_session_dispatch_produces_persian_layout_suggestion() {
         Dictionaries, Language, LayoutMap,
     };
     use typefix_core::x11::{X11SessionConnection, X11SessionEvent};
-
-    set_layout_for_master("us,ir");
-
-
     let root_dir = std::env::temp_dir().join(format!("typefix-x11-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&root_dir).unwrap();
     std::fs::write(root_dir.join("en"), "hello\nworld\nwant\n").unwrap();
@@ -689,10 +676,6 @@ fn x11_foreground_session_loop_reports_suggestion_to_callback() {
         Dictionaries, Language, Suggestion,
     };
     use typefix_core::x11::X11SessionConnection;
-
-    set_layout_for_master("us,ir");
-
-
     let root_dir = std::env::temp_dir().join(format!("typefix-x11-loop-{}", std::process::id()));
     std::fs::create_dir_all(&root_dir).unwrap();
     std::fs::write(root_dir.join("en"), "hello\nworld\nwant\n").unwrap();
@@ -748,10 +731,6 @@ fn x11_xvfb_session_loop_preserves_repeated_key_presses() {
         Dictionaries, Language, Suggestion,
     };
     use typefix_core::x11::X11SessionConnection;
-
-    set_layout_for_master("us,ir");
-
-
     let root_dir = std::env::temp_dir().join(format!("typefix-x11-repeat-{}", std::process::id()));
     std::fs::create_dir_all(&root_dir).unwrap();
     std::fs::write(root_dir.join("en"), "hello\nworld\nwant\n").unwrap();
