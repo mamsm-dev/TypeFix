@@ -676,6 +676,8 @@ fn x11_foreground_session_loop_reports_suggestion_to_callback() {
         Dictionaries, Language, Suggestion,
     };
     use typefix_core::x11::X11SessionConnection;
+
+    set_layout_for_master("us,ir");
     let root_dir = std::env::temp_dir().join(format!("typefix-x11-loop-{}", std::process::id()));
     std::fs::create_dir_all(&root_dir).unwrap();
     std::fs::write(root_dir.join("en"), "hello\nworld\nwant\n").unwrap();
@@ -731,6 +733,8 @@ fn x11_xvfb_session_loop_preserves_repeated_key_presses() {
         Dictionaries, Language, Suggestion,
     };
     use typefix_core::x11::X11SessionConnection;
+
+    set_layout_for_master("us,ir");
     let root_dir = std::env::temp_dir().join(format!("typefix-x11-repeat-{}", std::process::id()));
     std::fs::create_dir_all(&root_dir).unwrap();
     std::fs::write(root_dir.join("en"), "hello\nworld\nwant\n").unwrap();
