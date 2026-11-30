@@ -22,21 +22,30 @@ use x11rb::{
 };
 use xkbcommon::xkb;
 
-/// Resolve the configured English and Persian XKB groups. The first explicit
-/// US group is preferred; otherwise the first non-Persian group is treated as
-/// the English-side layout, matching the existing application policy.
+/// Resolve the configured English and Persian XKB groups. Prefer US English
+/// when the server reports its RMLVO code; when reading a server keymap dump,
+/// accept its human-readable group names as well. Other non-Persian layouts
+/// (for example German QWERTZ) remain valid English-side physical layouts.
 pub fn english_persian_groups(layouts: &[String]) -> Result<(u32, u32), String> {
+    let is_persian = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        name == "ir" || name.contains("persian") || name.contains("farsi")
+    };
+    let is_us_english = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        name == "us" || name.contains("english") || name.contains("united states")
+    };
     let persian = layouts
         .iter()
-        .position(|name| name == "ir")
+        .position(|name| is_persian(name))
         .ok_or_else(|| format!(
-            "no Persian (ir) keyboard layout is configured; reported XKB layouts: {layouts:?}"
+            "no Persian keyboard group is configured; reported XKB groups: {layouts:?}"
         ))?;
     let english = layouts
         .iter()
-        .position(|name| name == "us")
-        .or_else(|| layouts.iter().position(|name| name != "ir"))
-        .ok_or_else(|| "no English keyboard layout is configured".to_owned())?;
+        .position(|name| is_us_english(name))
+        .or_else(|| layouts.iter().position(|name| !is_persian(name)))
+        .ok_or_else(|| "no English-side keyboard group is configured".to_owned())?;
     Ok((english as u32, persian as u32))
 }
 
@@ -47,6 +56,9 @@ pub struct XkbConfig {
     pub layouts: Vec<String>,
     pub variants: Vec<String>,
     pub options: String,
+    /// Exact XKB keymap text dumped from the selected X11 master keyboard.
+    /// When present, compile this instead of reconstructing from RMLVO names.
+    pub keymap_source: Option<String>,
 }
 
 impl XkbConfig {
@@ -77,39 +89,76 @@ impl XkbConfig {
             layouts,
             variants,
             options: fields.get("options").cloned().unwrap_or_default(),
+            keymap_source: None,
+        })
+    }
+
+    fn from_xkbcomp_output(source: &str) -> Result<Self, String> {
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let keymap = xkb::Keymap::new_from_string(
+            &context,
+            source.to_owned(),
+            xkb::KEYMAP_FORMAT_TEXT_V1,
+            xkb::KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .ok_or_else(|| "libxkbcommon could not parse the X11 server keymap dump".to_owned())?;
+        let layouts = (0..keymap.num_layouts())
+            .map(|index| keymap.layout_get_name(index).to_owned())
+            .collect::<Vec<_>>();
+        if layouts.is_empty() {
+            return Err("X11 server keymap did not contain any named layout groups".into());
+        }
+        Ok(Self {
+            rules: String::new(),
+            model: String::new(),
+            layouts,
+            variants: Vec::new(),
+            options: String::new(),
+            keymap_source: Some(source.to_owned()),
         })
     }
 
     pub fn from_current_session(device_id: u16) -> Result<Self, String> {
-        // setxkbmap without -device queries the core keyboard, which can differ
-        // from the XI2 master keyboard that actually owns the observed events.
-        let output = Command::new("setxkbmap")
-            .arg("-device")
-            .arg(device_id.to_string())
-            .arg("-query")
+        // Dump the actual master-device map instead of rebuilding from the
+        // core keyboard's RMLVO query. This preserves per-device/custom maps.
+        let display = std::env::var("DISPLAY")
+            .map_err(|_| "DISPLAY is not set for the X11 session".to_owned())?;
+        let device = device_id.to_string();
+        let output = Command::new("xkbcomp")
+            .args(["-xkb", "-i", &device, &display, "-"])
             .output()
-            .map_err(|e| format!("could not query XKB settings for master keyboard {device_id}: {e}"))?;
+            .map_err(|e| format!("could not dump XKB map for master keyboard {device_id}: {e}"))?;
         if !output.status.success() {
-            return Err(format!("setxkbmap -device {device_id} -query failed"));
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("xkbcomp failed to dump master keyboard {device_id}: {stderr}"));
         }
-        let text = String::from_utf8(output.stdout)
-            .map_err(|_| "setxkbmap returned non-UTF-8 output".to_owned())?;
-        Self::from_query_output(&text)
+        let source = String::from_utf8(output.stdout)
+            .map_err(|_| "xkbcomp returned non-UTF-8 keymap data".to_owned())?;
+        Self::from_xkbcomp_output(&source)
     }
 
     pub fn compile(&self) -> Result<XkbKeymap, String> {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let layout = self.layouts.join(",");
-        let variant = self.variants.join(",");
-        let keymap = xkb::Keymap::new_from_names(
-            &context,
-            &self.rules,
-            &self.model,
-            &layout,
-            &variant,
-            Some(self.options.clone()),
-            xkb::KEYMAP_COMPILE_NO_FLAGS,
-        )
+        let keymap = if let Some(source) = &self.keymap_source {
+            xkb::Keymap::new_from_string(
+                &context,
+                source.clone(),
+                xkb::KEYMAP_FORMAT_TEXT_V1,
+                xkb::KEYMAP_COMPILE_NO_FLAGS,
+            )
+        } else {
+            let layout = self.layouts.join(",");
+            let variant = self.variants.join(",");
+            xkb::Keymap::new_from_names(
+                &context,
+                &self.rules,
+                &self.model,
+                &layout,
+                &variant,
+                Some(self.options.clone()),
+                xkb::KEYMAP_COMPILE_NO_FLAGS,
+            )
+        }
         .ok_or_else(|| "libxkbcommon could not compile the active XKB layout".to_owned())?;
         Ok(XkbKeymap { keymap })
     }
