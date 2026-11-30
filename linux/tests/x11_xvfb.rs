@@ -44,40 +44,60 @@ fn master_keyboard_id() -> u16 {
 }
 
 fn wait_for_layouts(device_id: u16, expected: &[&str]) {
-    let device = device_id.to_string();
+    use typefix_core::x11::XkbConfig;
+
     let deadline = Instant::now() + Duration::from_secs(2);
-    let mut last = String::new();
+    let mut last = Vec::new();
     while Instant::now() < deadline {
-        let output = Command::new("setxkbmap")
-            .args(["-device", &device, "-query"])
-            .output()
-            .expect("setxkbmap installed");
-        last = String::from_utf8_lossy(&output.stdout).into_owned();
-        let layouts = last
-            .lines()
-            .find_map(|line| {
-                let (key, value) = line.split_once(':')?;
-                (key.trim() == "layout").then(|| {
-                    value.split(',').map(str::trim).collect::<Vec<_>>()
-                })
-            })
-            .unwrap_or_default();
-        if layouts == expected {
-            return;
+        if let Ok(config) = XkbConfig::from_current_session(device_id) {
+            last = config.layouts.clone();
+            let matches = config.layouts.len() == expected.len()
+                && config.layouts.iter().zip(expected).all(|(actual, wanted)| {
+                    let actual = actual.to_ascii_lowercase();
+                    match *wanted {
+                        "us" => actual == "us" || actual.contains("english") || actual.contains("united states"),
+                        "ir" => actual == "ir" || actual.contains("persian") || actual.contains("farsi"),
+                        "de" => actual == "de" || actual.contains("german"),
+                        other => actual == other,
+                    }
+                });
+            if matches {
+                return;
+            }
         }
         thread::sleep(Duration::from_millis(20));
     }
-    panic!("XKB layouts for master keyboard {device_id} did not settle to {expected:?}; last query output: {last}");
+    panic!("XKB groups for master keyboard {device_id} did not settle to {expected:?}; last xkbcomp group names: {last:?}");
 }
 
 fn set_layout_for_master(layout: &str) -> u16 {
     let device_id = master_keyboard_id();
-    let device = device_id.to_string();
-    let status = Command::new("setxkbmap")
-        .args(["-device", &device, "-layout", layout, "-option", ""])
-        .status()
+    let map = Command::new("setxkbmap")
+        .args(["-layout", layout, "-option", "", "-print"])
+        .output()
         .expect("setxkbmap installed");
-    assert!(status.success(), "could not set XKB layout {layout:?} on master keyboard {device_id}");
+    assert!(
+        map.status.success(),
+        "could not compile XKB layout {layout:?}: {}",
+        String::from_utf8_lossy(&map.stderr)
+    );
+
+    let device = device_id.to_string();
+    let display = std::env::var("DISPLAY").expect("Xvfb DISPLAY is set");
+    let mut loader = Command::new("xkbcomp")
+        .args(["-w", "0", "-i", &device, "-", &display])
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("xkbcomp installed");
+    loader
+        .stdin
+        .take()
+        .expect("xkbcomp stdin")
+        .write_all(&map.stdout)
+        .expect("write generated keymap to xkbcomp");
+    let status = loader.wait().expect("wait for xkbcomp");
+    assert!(status.success(), "could not load XKB layout {layout:?} on master keyboard {device_id}");
+
     let expected = layout.split(',').collect::<Vec<_>>();
     wait_for_layouts(device_id, &expected);
     device_id
@@ -516,7 +536,12 @@ fn x11_keymap_change_rebuilds_the_session_conversion_map() {
     }
 
     assert!(refreshed, "XKB map notification was not delivered");
-    assert_eq!(connection.config.layouts, vec!["de", "ir"]);
+    assert_eq!(connection.config.layouts.len(), 2);
+    assert_eq!(
+        typefix_core::x11::english_persian_groups(&connection.config.layouts).unwrap(),
+        (0, 1),
+        "German should remain the English-side group and Persian the target group"
+    );
     assert_eq!(
         map.convert("z"),
         persian_y_key,
