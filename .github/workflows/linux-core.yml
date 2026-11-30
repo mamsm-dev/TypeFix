@@ -23,5 +23,7 @@ jobs:
         run: cargo build --manifest-path linux/Cargo.toml --features gui,wayland --bin typefix-gui
       - name: Test shared core
         run: cargo test --manifest-path linux/Cargo.toml --lib --bins
-      - name: Verify XI2 event delivery under Xvfb
-        run: xvfb-run -a cargo test --manifest-path linux/Cargo.toml --test x11_xvfb -- --nocapture
+      - name: Verify XI2 device-map behavior in an isolated Xvfb server
+        run: xvfb-run -a cargo test --manifest-path linux/Cargo.toml --test x11_xvfb xvfb_delivers_xi2_device_key_events_and_tracks_layout_group_switch -- --exact --nocapture
+      - name: Verify remaining X11 session integration tests in a clean Xvfb server
+        run: xvfb-run -a cargo test --manifest-path linux/Cargo.toml --test x11_xvfb -- --skip xvfb_delivers_xi2_device_key_events_and_tracks_layout_group_switch --nocapture
