@@ -12,7 +12,7 @@ static X11_TEST_LOCK: Mutex<()> = Mutex::new(());
 use x11rb::{
     connection::Connection,
     protocol::{
-        xinput::{ConnectionExt as XInputConnectionExt, EventMask, XIEventMask},
+        xinput::{ConnectionExt as XInputConnectionExt, DeviceUse, EventMask, XIEventMask},
         xkb::{ConnectionExt as XkbConnectionExt, Group},
         xtest::ConnectionExt as XTestConnectionExt,
         xproto::{ConnectionExt as XprotoConnectionExt, CreateWindowAux, InputFocus, WindowClass},
@@ -28,12 +28,28 @@ fn run_xdotool(args: &[&str]) {
     assert!(status.success(), "xdotool command failed: {args:?}");
 }
 
-fn wait_for_layouts(expected: &[&str]) {
+fn master_keyboard_id() -> u16 {
+    let (connection, _) = x11rb::connect(None).expect("connect to Xvfb");
+    let devices = connection
+        .xinput_xi_query_device(1u16) // XIAllMasterDevices
+        .unwrap()
+        .reply()
+        .unwrap();
+    devices
+        .infos
+        .iter()
+        .find(|device| device.use_ == DeviceUse::MASTER_KEYBOARD)
+        .map(|device| device.deviceid)
+        .expect("Xvfb exposes a master keyboard")
+}
+
+fn wait_for_layouts(device_id: u16, expected: &[&str]) {
+    let device = device_id.to_string();
     let deadline = Instant::now() + Duration::from_secs(2);
     let mut last = String::new();
     while Instant::now() < deadline {
         let output = Command::new("setxkbmap")
-            .arg("-query")
+            .args(["-device", &device, "-query"])
             .output()
             .expect("setxkbmap installed");
         last = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -51,7 +67,20 @@ fn wait_for_layouts(expected: &[&str]) {
         }
         thread::sleep(Duration::from_millis(20));
     }
-    panic!("XKB layouts did not settle to {expected:?}; last setxkbmap -query output: {last}");
+    panic!("XKB layouts for master keyboard {device_id} did not settle to {expected:?}; last query output: {last}");
+}
+
+fn set_layout_for_master(layout: &str) -> u16 {
+    let device_id = master_keyboard_id();
+    let device = device_id.to_string();
+    let status = Command::new("setxkbmap")
+        .args(["-device", &device, "-layout", layout, "-option", ""])
+        .status()
+        .expect("setxkbmap installed");
+    assert!(status.success(), "could not set XKB layout {layout:?} on master keyboard {device_id}");
+    let expected = layout.split(',').collect::<Vec<_>>();
+    wait_for_layouts(device_id, &expected);
+    device_id
 }
 
 #[test]
@@ -274,13 +303,9 @@ fn x11_session_api_polls_root_propagated_focus_transitions() {
     let _guard = X11_TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     use typefix_core::x11::{X11SessionConnection, X11SessionEvent};
 
-    let layout = Command::new("setxkbmap")
-        .args(["-layout", "us,ir"])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(layout.success(), "could not set deterministic XKB layout");
+    set_layout_for_master("us,ir");
 
-    let session = X11SessionConnection::connect().expect("connect X11 session API");
+let session = X11SessionConnection::connect().expect("connect X11 session API");
     session.subscribe_session_events().expect("subscribe to XI2 key and focus events");
 
     let (client, screen) = x11rb::connect(None).expect("connect second X11 client");
@@ -346,13 +371,9 @@ fn x11_session_api_sees_keys_while_a_client_window_has_focus() {
     use typefix_core::x11::{X11SessionConnection, X11SessionEvent};
     use x11rb::protocol::xproto::EventMask as CoreEventMask;
 
-    let layout = Command::new("setxkbmap")
-        .args(["-layout", "us,ir"])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(layout.success(), "could not set deterministic XKB layout");
+    set_layout_for_master("us,ir");
 
-    let session = X11SessionConnection::connect().expect("connect X11 session API");
+let session = X11SessionConnection::connect().expect("connect X11 session API");
     session.subscribe_session_events().expect("subscribe to session events");
 
     // A real application selects key events on its own window and receives
@@ -416,23 +437,15 @@ fn xkb_map_notifications_allow_keymap_refresh() {
     let _guard = X11_TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     use typefix_core::x11::{X11SessionConnection, X11SessionEvent};
 
-    let initial = Command::new("setxkbmap")
-        .args(["-layout", "us"])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(initial.success(), "could not set initial US keymap");
+    set_layout_for_master("us");
 
-    let mut session = X11SessionConnection::connect().expect("connect X11 session API");
+let mut session = X11SessionConnection::connect().expect("connect X11 session API");
     assert_eq!(session.keymap.layout_count(), 1);
     session.subscribe_xkb_map_events().expect("subscribe to XKB map changes");
 
-    let changed = Command::new("setxkbmap")
-        .args(["-layout", "us,ir"])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(changed.success(), "could not change to US/Persian keymap");
+    set_layout_for_master("us,ir");
 
-    let deadline = Instant::now() + Duration::from_secs(3);
+let deadline = Instant::now() + Duration::from_secs(3);
     let mut observed_map_change = false;
     while Instant::now() < deadline && !observed_map_change {
         if let Some(event) = session.poll_for_session_event().expect("poll XKB map event") {
@@ -457,12 +470,8 @@ fn x11_keymap_change_rebuilds_the_session_conversion_map() {
         Dictionaries, Language,
     };
 
-    let initial = Command::new("setxkbmap")
-        .args(["-layout", "us,ir", "-option", ""])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(initial.success(), "could not set initial US/Persian keymap");
-    wait_for_layouts(&["us", "ir"]);
+    set_layout_for_master("us,ir");
+
 
     let mut connection = X11SessionConnection::connect().expect("connect X11 session API");
     connection.subscribe_xkb_map_events().expect("subscribe to XKB map changes");
@@ -473,12 +482,8 @@ fn x11_keymap_change_rebuilds_the_session_conversion_map() {
         .expect("Persian output for the physical US Y key");
     assert_eq!(map.convert("y"), persian_y_key);
 
-    let changed = Command::new("setxkbmap")
-        .args(["-layout", "de,ir", "-option", ""])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(changed.success(), "could not change to German/Persian keymap");
-    wait_for_layouts(&["de", "ir"]);
+    set_layout_for_master("de,ir");
+
 
     let root = std::env::temp_dir().join(format!("typefix-x11-map-refresh-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
@@ -530,13 +535,9 @@ fn x11_session_dispatch_clears_typing_on_focus_change() {
     };
     use typefix_core::x11::{X11FocusEvent, X11SessionConnection, X11SessionEvent};
 
-    let layout = Command::new("setxkbmap")
-        .args(["-layout", "us,ir"])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(layout.success(), "could not set deterministic XKB layout");
+    set_layout_for_master("us,ir");
 
-    let root = std::env::temp_dir().join(format!("typefix-x11-dispatch-{}", std::process::id()));
+let root = std::env::temp_dir().join(format!("typefix-x11-dispatch-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("en"), "hello\nworld\nwant\n").unwrap();
     std::fs::write(root.join("fa"), "سلام\nدنیا\n").unwrap();
@@ -590,12 +591,8 @@ fn x11_xvfb_session_dispatch_produces_persian_layout_suggestion() {
     };
     use typefix_core::x11::{X11SessionConnection, X11SessionEvent};
 
-    let layout = Command::new("setxkbmap")
-        .args(["-layout", "us,ir"])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(layout.success(), "could not set deterministic US/Persian layout");
-    wait_for_layouts(&["us", "ir"]);
+    set_layout_for_master("us,ir");
+
 
     let root_dir = std::env::temp_dir().join(format!("typefix-x11-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&root_dir).unwrap();
@@ -667,12 +664,8 @@ fn x11_foreground_session_loop_reports_suggestion_to_callback() {
     };
     use typefix_core::x11::X11SessionConnection;
 
-    let layout = Command::new("setxkbmap")
-        .args(["-layout", "us,ir"])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(layout.success(), "could not set deterministic US/Persian layout");
-    wait_for_layouts(&["us", "ir"]);
+    set_layout_for_master("us,ir");
+
 
     let root_dir = std::env::temp_dir().join(format!("typefix-x11-loop-{}", std::process::id()));
     std::fs::create_dir_all(&root_dir).unwrap();
@@ -729,12 +722,8 @@ fn x11_xvfb_session_loop_preserves_repeated_key_presses() {
     };
     use typefix_core::x11::X11SessionConnection;
 
-    let layout = Command::new("setxkbmap")
-        .args(["-layout", "us,ir"])
-        .status()
-        .expect("setxkbmap installed");
-    assert!(layout.success(), "could not set deterministic US/Persian layout");
-    wait_for_layouts(&["us", "ir"]);
+    set_layout_for_master("us,ir");
+
 
     let root_dir = std::env::temp_dir().join(format!("typefix-x11-repeat-{}", std::process::id()));
     std::fs::create_dir_all(&root_dir).unwrap();
