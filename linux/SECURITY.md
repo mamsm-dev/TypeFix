@@ -6,7 +6,7 @@ TypeFix needs access to committed text during typing to recognize likely keyboar
 
 X11 event observation is explicit opt-in and runs in the foreground. The session loop subscribes to XI2 key/focus events and XKB map notifications, translates key presses in memory, and sends session actions to a caller-provided callback.
 
-This is not isolated to one application: events may be visible across applications on the same X server. X11 does not provide reliable password-field detection or strong per-application isolation. Users who require strict isolation should not enable the X11 session loop.
+The session loop currently selects the primary XI2 master keyboard only. Its events are still visible across applications on the same X server; this is not isolated to one application. Multi-seat configurations with multiple master keyboards are not yet supported. X11 does not provide reliable password-field detection or strong per-application isolation. Users who require strict isolation should not enable the X11 session loop.
 
 Suggestion notifications contain only a generic English/Persian layout-mismatch warning. The original and converted words are never passed to `notify-send` or the desktop notification service, so notification history cannot retain typed content.
 
