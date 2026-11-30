@@ -12,7 +12,7 @@ static X11_TEST_LOCK: Mutex<()> = Mutex::new(());
 use x11rb::{
     connection::Connection,
     protocol::{
-        xinput::{ConnectionExt as XInputConnectionExt, DeviceUse, EventMask, XIEventMask},
+        xinput::{ConnectionExt as XInputConnectionExt, DeviceType, EventMask, XIEventMask},
         xkb::{ConnectionExt as XkbConnectionExt, Group},
         xtest::ConnectionExt as XTestConnectionExt,
         xproto::{ConnectionExt as XprotoConnectionExt, CreateWindowAux, InputFocus, WindowClass},
@@ -38,7 +38,7 @@ fn master_keyboard_id() -> u16 {
     devices
         .infos
         .iter()
-        .find(|device| device.type_ == DeviceUse::IS_X_KEYBOARD)
+        .find(|device| device.type_ == DeviceType::MASTER_KEYBOARD)
         .map(|device| device.deviceid)
         .expect("Xvfb exposes a master keyboard")
 }
