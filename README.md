@@ -40,7 +40,7 @@ See [linux/README.md](linux/README.md), [linux/SESSION.md](linux/SESSION.md), an
 
 The initial desktop target is KDE Plasma on X11, followed by GNOME and XFCE. The Wayland conversion shortcut uses the XDG desktop portals; an input-method integration (IBus, then Fcitx5) remains planned for typing suggestions.
 
-X11 event observation is server-wide: it does not provide strong per-application isolation or reliable password-field detection. The session loop is foreground-only and must be started explicitly by the user. No privileged service, raw `/dev/input` access, uinput, or global input grab is used.
+X11 event observation is server-wide: it does not provide strong per-application isolation or reliable password-field detection. The session loop is foreground-only and must be started explicitly by the user. No privileged service, raw `/dev/input` access, uinput, or global keyboard capture is used. Shortcut mode passively grabs only its one configured shortcut; suggestion mode observes raw XI2 events only after explicit user opt-in.
 
 ## Install
 
