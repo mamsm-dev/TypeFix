@@ -420,7 +420,7 @@ impl X11SessionConnection {
         self.keymap.layout_map(from, to)
     }
 
-    /// Explicitly enables global raw keycode observation for all master devices.
+    /// Explicitly enables raw keycode observation for the selected primary master keyboard.
     ///
     /// This is opt-in and must not be called by the probe or silently at startup.
     /// X11 raw events are server-wide and do not provide strong per-application
@@ -534,7 +534,7 @@ impl X11SessionConnection {
             .map_err(|e| format!("could not flush XI2 session event selection: {e}"))
     }
 
-    /// Selects XKB map and core-keyboard replacement notifications.
+    /// Selects XKB map and keyboard-replacement notifications for the selected master keyboard.
     ///
     /// The caller should refresh the compiled XKB keymap after receiving
     /// `X11SessionEvent::KeymapChanged`. This subscription is explicit.
