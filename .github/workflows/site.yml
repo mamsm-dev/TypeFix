@@ -1,0 +1,59 @@
+name: Website
+
+# Builds the Nuxt site on every push to this branch and deploys it to GitHub
+# Pages (https://mamsm-dev.github.io/TypeFix/). Pages must be set to
+# "Build and deployment → Source: GitHub Actions" in the repository settings.
+
+on:
+  push:
+    branches: [website]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Generate static site
+        env:
+          NUXT_APP_BASE_URL: /TypeFix/
+        run: npm run generate
+
+      - name: Check output
+        run: |
+          test -f .output/public/index.html
+          grep -q "TypeFix" .output/public/index.html
+          touch .output/public/.nojekyll
+          ls .output/public
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .output/public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
