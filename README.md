@@ -2,7 +2,7 @@
 
 TypeFix detects likely English ⇄ Persian keyboard-layout mistakes on Linux and suggests the correctly converted text.
 
-> **Development status:** TypeFix has a settings window (`typefix-gui`, GTK 3, light/dark theme with the #18B0B0 accent, English/Persian interface) and a command-line app (`typefix`). Select text and press a configurable shortcut to convert it between the English and Persian keyboard layouts. It is **not yet a complete desktop application** and has had only limited testing on a real desktop. Wayland support (KDE Plasma, shortcut conversion only) is new and untested on real hardware.
+> **Development status:** TypeFix has a settings window (`typefix-gui`, GTK 3, light/dark theme with the #18B0B0 accent, English/Persian interface) and a command-line app (`typefix`). Select text and press a configurable shortcut to convert it between the English and Persian keyboard layouts. Works on **X11** and on **Wayland with KDE Plasma** (shortcut conversion only; typing suggestions are X11-only). Tested by hand on Arch Linux with KDE Plasma (Wayland) and in an Ubuntu-based X11 VM; other distributions and desktops have not been tested yet.
 
 ## Implemented
 
@@ -13,6 +13,7 @@ TypeFix detects likely English ⇄ Persian keyboard-layout mistakes on Linux and
 - Explicit foreground session loop that delivers non-empty session actions to a caller-provided callback.
 - `typefix-gui` settings window: record a new shortcut, switch typing suggestions on/off, choose theme (system/light/dark) and interface language; closing it keeps TypeFix running in the background.
 - `typefix` foreground app: a configurable global shortcut converts the selected text between the English and Persian layouts (the layout map is built from your active XKB layouts); optional `--suggest` mode shows typing suggestions with `notify-send`.
+- Wayland (KDE Plasma): the same shortcut conversion through the XDG GlobalShortcuts and RemoteDesktop portals and the data-control clipboard protocol.
 - Release packages (AppImage, `.deb`, `.rpm`, Arch) built by CI and published on GitHub Releases.
 - Automated Xvfb integration coverage, including an end-to-end English-to-Persian suggestion test.
 
@@ -29,16 +30,27 @@ TypeFix detects likely English ⇄ Persian keyboard-layout mistakes on Linux and
 | Settings window (shortcut, suggestions, theme, language) | Implemented (GTK 3); layout checked with screenshots under Xvfb |
 | Convert selected text with a configurable shortcut | Implemented; paste via Shift+Insert has only limited testing across applications |
 | Tray icon (open window / quit) | Implemented; not yet tested on a real desktop |
-| Wayland (KDE Plasma, via XDG portals) | Experimental: conversion shortcut only |
-| IBus / Fcitx5 | Planned |
-| Fcitx5 | Planned |
-| Linux packages (AppImage, deb, rpm, Arch) | Built and published by CI from version tags; the AppImage with the settings window is untested on real systems |
+| Wayland on KDE Plasma 6 (XDG portals) | Works (tested on Arch Linux); conversion shortcut only |
+| Wayland on GNOME, KDE Plasma 5 | Not supported (see compatibility below) |
+| IBus / Fcitx5 input-method backend | Planned |
+| Linux packages (AppImage, deb, rpm, Arch) | Built and published by CI from version tags; the Arch package and the .deb (X11) were run on real systems, the AppImage and .rpm were not |
 
 See [linux/README.md](linux/README.md), [linux/SESSION.md](linux/SESSION.md), and [linux/SECURITY.md](linux/SECURITY.md) for technical details and security boundaries.
 
+## Compatibility
+
+| Session | Shortcut conversion | Typing suggestions |
+|---|---|---|
+| X11 (any desktop) | Supported; needs `setxkbmap` and US + `ir` layouts | Supported (opt-in) |
+| Wayland, KDE Plasma 6 | Supported (tested on Arch Linux) | Not available |
+| Wayland, KDE Plasma 5 | Not supported: no GlobalShortcuts portal | Not available |
+| Wayland, GNOME | Not supported: GNOME does not offer the data-control clipboard protocol TypeFix uses to read the selection | Not available |
+
+On Wayland the desktop asks for permission the first time (the shortcut, and keyboard input to paste). You can change the shortcut in the settings window or in System Settings → Shortcuts. Debian, Fedora and other distributions are expected to behave according to the table above; only Arch Linux and an Ubuntu-based VM have been tested.
+
 ## Desktop and backend direction
 
-The initial desktop target is KDE Plasma on X11, followed by GNOME and XFCE. The Wayland conversion shortcut uses the XDG desktop portals; an input-method integration (IBus, then Fcitx5) remains planned for typing suggestions.
+The first targets are KDE Plasma (X11 and Wayland); GNOME and XFCE on X11 should work through the same backend. A GNOME Wayland backend and an input-method integration (IBus, then Fcitx5) for typing suggestions remain planned.
 
 X11 event observation is server-wide: it does not provide strong per-application isolation or reliable password-field detection. The session loop is foreground-only and must be started explicitly by the user. No privileged service, raw `/dev/input` access, uinput, or global input grab is used.
 
@@ -48,13 +60,13 @@ Download a package from the [latest release](https://github.com/mamsm-dev/TypeFi
 
 ```bash
 # Debian / Ubuntu
-sudo apt install ./typefix_0.4.0-1_amd64.deb
+sudo apt install ./typefix_0.5.3-1_amd64.deb
 # Fedora / openSUSE
-sudo dnf install ./typefix-0.4.0-1.x86_64.rpm
+sudo dnf install ./typefix-0.5.3-1.x86_64.rpm
 # Arch Linux
-sudo pacman -U typefix-0.4.0-1-x86_64.pkg.tar.zst
+sudo pacman -U typefix-0.5.3-1-x86_64.pkg.tar.zst
 # AppImage (any distribution)
-chmod +x typefix-0.4.0-x86_64.AppImage && ./typefix-0.4.0-x86_64.AppImage
+chmod +x typefix-0.5.3-x86_64.AppImage && ./typefix-0.5.3-x86_64.AppImage
 ```
 
 The release also contains a `typefix-debug` Arch package with debug symbols; you do not need it.
@@ -73,7 +85,7 @@ Settings are saved in `~/.config/typefix/config`, shared with the command-line `
 
 ### Command line
 
-Requirements: an X11 session (needs the `setxkbmap` tool) or a Wayland session on KDE Plasma (shortcut conversion only; KDE asks permission for the shortcut and for keyboard input the first time, and you can change the shortcut in System Settings → Shortcuts). On X11 you also need and both a US/English layout and a Persian (`ir`) layout configured in your keyboard settings. `notify-send` (`libnotify`) is recommended; without it suggestions are printed to the terminal.
+Requirements: an X11 session or a Wayland session on KDE Plasma 6 (shortcut conversion only; KDE asks permission for the shortcut and for keyboard input the first time). On X11 you also need the `setxkbmap` tool and both a US/English layout and a Persian (`ir`) layout configured in your keyboard settings; on Wayland the `us` and `ir` layouts are assumed for the conversion table. `notify-send` (`libnotify`) is recommended; without it suggestions are printed to the terminal.
 
 ```bash
 typefix                                # shortcut mode, default Ctrl+Alt+Space
@@ -93,7 +105,7 @@ suggest = false
 
 A shortcut is one or more modifiers (`Ctrl`, `Alt`, `Shift`, `Super`) plus one key name such as `Space`, `F9`, `c` or `Return`, joined with `+`. Command-line options override the config file. If another application already uses the combination, `typefix` reports that it could not grab it.
 
-How it works: the selected text is read from the X selection, converted in memory, placed on the selection and clipboard, and pasted with a synthetic Shift+Insert (which works in GTK/Qt apps, browsers and terminals). Your previous clipboard text is restored afterwards. Applications that ignore Shift+Insert will not be replaced.
+How it works: the selected text is read from the PRIMARY selection, converted in memory, placed on the clipboard and pasted over the selection with a synthetic Shift+Insert (which works in GTK/Qt apps, browsers and terminals). Your previous clipboard text is restored afterwards. Applications that ignore Shift+Insert will not be replaced. On X11 the keys are sent with XTest; on Wayland the shortcut comes from the GlobalShortcuts portal and the keys from the RemoteDesktop portal (keyboard only, permission is remembered).
 
 `--suggest` mode additionally watches typing: type a word with the wrong layout and press Space; the converted text appears as a notification (nothing is replaced). It also accepts `--source en|fa` and `--data-dir DIR` (or `TYPEFIX_DATA_DIR`) for the dictionary files. Other options: `--help`, `--version`.
 
@@ -102,7 +114,7 @@ How it works: the selected text is read from the X selection, converted in memor
 The settings window is behind the `gui` cargo feature and needs the GTK 3 development files (`libgtk-3-dev` on Debian/Ubuntu):
 
 ```bash
-cargo build --manifest-path linux/Cargo.toml --features gui --bin typefix-gui
+cargo build --manifest-path linux/Cargo.toml --features gui,wayland --bin typefix-gui
 ```
 
 Requirements: Rust stable, a C toolchain, `libxkbcommon` development headers, X11/XInput2 development libraries, XKB data, Xvfb, and xdotool.
@@ -146,17 +158,17 @@ The diagnostic prints key metadata, not typed text. Stop it with Ctrl+C. It obse
 - Typed text used by the in-memory detector/session is not logged, persisted, or transmitted.
 - Shortcut mode grabs only the one configured key combination and does not observe other keystrokes. Typing observation (`--suggest`) is opt-in, foreground-only and off by default.
 - The selected text is read only when you press the shortcut, is kept in memory only, and replaces your clipboard for a moment (the previous text is restored). Other programs that watch the clipboard could see it.
-- One synthetic Shift+Insert is sent through XTest to paste. No root service, raw evdev access, or uinput is used.
+- One synthetic Shift+Insert is sent to paste: through XTest on X11, through the RemoteDesktop portal (keyboard device only, after your permission) on Wayland. No root service, raw evdev access, or uinput is used.
 - Session state is reset on focus changes, navigation, shortcuts, cancellation, and relevant lifecycle events.
 - X11 cannot reliably identify password fields or isolate one application from others on the same server. Disable X11 observation if that boundary is unacceptable.
 - When a suggestion is shown, the original and converted words are passed to `notify-send` and therefore to your desktop's notification service, which may keep them in its notification history. TypeFix itself does not store them.
-- Wayland: only the conversion shortcut works (no typing suggestions), and it has not been tested on real KDE hardware yet.
+- Wayland: only the conversion shortcut works; typing is never observed. The selection is read through the compositor's data-control clipboard protocol and kept in memory only.
 
 ## Project layout
 
 - `linux/`: Rust core, X11 backend, the `typefix` and `typefix-gui` apps, packaging files, session documentation, and security model.
 - `CHANGELOG.md`: changes of each version; the section of a version becomes its GitHub release notes.
-- `.github/workflows/`: `linux-core.yml` (tests) and `linux-release.yml` (builds packages and publishes a GitHub Release when a `v*` tag is pushed).
+- `.github/workflows/`: `linux-core.yml` (tests), `linux-ui-preview.yml` (UI screenshots) and `linux-release.yml` (builds packages and publishes a GitHub Release when a `v*` tag is pushed).
 - `Resources/en_50k.txt` and `Resources/fa_50k.txt`: shared English and Persian word-frequency data.
 - `assets/`: project artwork and demo media.
 - `icon/`: the application icon (`linux/packaging/icons/` holds the sizes used by the packages).

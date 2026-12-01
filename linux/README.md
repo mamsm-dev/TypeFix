@@ -4,7 +4,7 @@ This directory contains TypeFix's Linux Rust implementation. The former macOS an
 
 ## Desktop support
 
-The first target is KDE Plasma on X11, followed by GNOME and XFCE. Desktop detection is informational; the core must not depend on a specific shell, tray, or widget toolkit.
+The first targets are KDE Plasma (X11 and Wayland), followed by GNOME and XFCE. Desktop detection is informational; the core must not depend on a specific shell, tray, or widget toolkit.
 
 ## Input backends
 
@@ -20,7 +20,7 @@ X11 event visibility is server-wide. It offers neither strong per-application is
 
 ### Wayland
 
-Wayland has no global key grabs for ordinary applications, so the conversion shortcut uses the XDG desktop portals (tested target: KDE Plasma): `GlobalShortcuts` registers the shortcut (changeable in System Settings) and `RemoteDesktop` (keyboard only) pastes the result with Shift+Insert. The selection is read from PRIMARY and the result placed on the clipboard through the data-control protocol. Typing suggestions are X11-only; an input-method backend (IBus, then Fcitx5) remains planned for them. Build with `--features wayland`; not yet tested on real KDE hardware.
+Wayland has no global key grabs for ordinary applications, so the conversion shortcut uses the XDG desktop portals (tested target: KDE Plasma): `GlobalShortcuts` registers the shortcut (changeable in System Settings) and `RemoteDesktop` (keyboard only) pastes the result with Shift+Insert. The selection is read from PRIMARY and the result placed on the clipboard through the data-control protocol. Typing suggestions are X11-only; an input-method backend (IBus, then Fcitx5) remains planned for them. Build with `--features wayland` (the release packages do). Tested on Arch Linux with KDE Plasma 6. It does not work on GNOME (no data-control protocol) or KDE Plasma 5 (no GlobalShortcuts portal). The worker releases the shortcut's modifier keys before pasting, retries reading the selection, and waits before restoring the clipboard so slower applications get the text; `typefix` prints each step (never the text) to the terminal for diagnosis.
 
 Input-method support depends on the active input method and on applications accepting its preedit/commit path. It cannot guarantee identical behavior in every application.
 
@@ -38,7 +38,7 @@ Input-method support depends on the active input method and on applications acce
 
 Implemented: shared English/Persian detection; backend-neutral typing and Compose state; X11/XInput2 event delivery; XKB translation using server-supplied modifier/group snapshots; key classification; focus and keymap-change handling; and a callback-driven foreground session loop.
 
-Not implemented: tray/menu UI, Wayland/IBus, and Fcitx5. Selected-text replacement uses clipboard + Shift+Insert and is only lightly tested across applications. Suggestions are shown as desktop notifications by the foreground `typefix` binary.
+Not implemented: a GNOME Wayland backend, IBus and Fcitx5 input-method integration, and typing suggestions on Wayland. Selected-text replacement uses clipboard + Shift+Insert and is only lightly tested across applications. Suggestions are shown as desktop notifications by the foreground `typefix` binary.
 
 See [SESSION.md](SESSION.md) for the event/session contract and [SECURITY.md](SECURITY.md) for the privacy boundary.
 
@@ -54,16 +54,16 @@ CI (`linux-ui-preview.yml`) starts the window under Xvfb for the four theme/lang
 
 ## The `typefix` app
 
-`src/bin/typefix.rs` is a foreground X11 frontend with two parts:
+`src/bin/typefix.rs` is a foreground frontend (X11 or Wayland) with two parts:
 
-- **Shortcut mode (default).** `hotkey.rs` passively grabs one configurable key combination (default `Ctrl+Alt+Space`, set with `--shortcut` or `~/.config/typefix/config`, parsed by `shortcut.rs`/`config.rs`). On a press it waits for the modifiers to be released, reads the PRIMARY selection (`arboard`), converts it with `convert.rs` (direction detected from the text, layout maps built from the active XKB groups: `us` or the first non-`ir` layout, and `ir`), puts the result on PRIMARY and CLIPBOARD, sends one synthetic Shift+Insert through XTest, and restores the previous clipboard text.
+- **Shortcut mode (default).** `hotkey.rs` passively grabs one configurable key combination (default `Ctrl+Alt+Space`, set with `--shortcut` or `~/.config/typefix/config`, parsed by `shortcut.rs`/`config.rs`). On a press it waits for the modifiers to be released, reads the PRIMARY selection (`arboard`), converts it with `convert.rs` (direction detected from the text, layout maps built from the active XKB groups: `us` or the first non-`ir` layout, and `ir`), puts the result on the CLIPBOARD only (taking over PRIMARY would make the application drop its selection and the paste would no longer replace it), sends one synthetic Shift+Insert through XTest, and restores the previous clipboard text.
 - **Suggestion mode (`--suggest`, off by default).** Runs `X11SessionConnection::run_session_loop()` on a separate connection and shows each suggestion with `notify-send` (falling back to the terminal). `--source en|fa` selects the direction; dictionaries are found via `--data-dir`, `TYPEFIX_DATA_DIR`, `../share/typefix` next to the binary (AppImage), `/usr/share/typefix`, or the repository's `Resources/`.
 
 Selected and suggested text is kept in memory only. Suggestion text is handed to `notify-send` and thus to the desktop notification service, which may retain it; see [SECURITY.md](SECURITY.md).
 
 ## Release artifacts
 
-Pushing a tag such as `v0.4.0` (it must match the version in `Cargo.toml`, and `CHANGELOG.md` must have a `## [0.4.0]` section, whose text becomes the release notes) runs `.github/workflows/linux-release.yml`, which builds and attaches to the GitHub Release:
+Pushing a tag such as `v0.5.3` (it must match the version in `Cargo.toml`, and `CHANGELOG.md` must have a `## [0.5.3]` section, whose text becomes the release notes) runs `.github/workflows/linux-release.yml`, which builds and attaches to the GitHub Release:
 
 - `.AppImage` (x86_64, via linuxdeploy)
 - `.deb` (cargo-deb)
@@ -71,13 +71,13 @@ Pushing a tag such as `v0.4.0` (it must match the version in `Cargo.toml`, and `
 - Arch `.pkg.tar.zst` (makepkg in an Arch container, from `packaging/arch/PKGBUILD`; a `typefix-debug` package is produced as well)
 - `SHA256SUMS`
 
-Releases v0.1.0 and later were built by this workflow. v0.1.0 did not detect typing on a real desktop (keys were only observed when no application window had focus); this is fixed in v0.1.1. The packages contain both `typefix` and `typefix-gui`; the AppImage bundles GTK through linuxdeploy-plugin-gtk. The packages have not yet been installed and run on real systems, and AppImage/rpm/deb/Arch are x86_64 only.
+Releases v0.1.0 and later were built by this workflow. v0.1.0 did not detect typing on a real desktop (keys were only observed when no application window had focus); this is fixed in v0.1.1. The packages contain both `typefix` and `typefix-gui`; the AppImage bundles GTK through linuxdeploy-plugin-gtk. The Arch package (Wayland) and the .deb (X11, Ubuntu-based VM) have been run on real systems; the AppImage and .rpm have not. All formats are x86_64 only.
 
 ## Milestones
 
 1. Shared detection core and backend-neutral typing-session state machine — implemented.
 2. X11 connection, XI2 observation, XKB translation, Compose, focus/keymap lifecycle, and foreground session loop — implemented; Xvfb-tested.
-3. Real KDE/X11 smoke testing, key-repeat semantics, and broader keymap/device validation — pending.
-4. Desktop suggestion UI with explicit lifecycle and privacy behavior — notification-based version implemented; tray/menu UI pending.
-5. Wayland IBus integration, then Fcitx5 compatibility — planned.
+3. Real KDE/X11 smoke testing — shortcut conversion verified by hand; key-repeat semantics and broader keymap/device validation pending.
+4. Desktop suggestion UI with explicit lifecycle and privacy behavior — notification-based version, settings window and tray icon implemented.
+5. Wayland conversion shortcut through XDG portals — implemented (KDE Plasma 6). GNOME Wayland and IBus/Fcitx5 for suggestions — planned.
 6. Build and test Linux release formats, then add them to a tag release workflow — implemented (v0.1.0); install testing on real distributions pending.
