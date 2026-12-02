@@ -10,7 +10,7 @@ export default defineNuxtConfig({
     baseURL: process.env.NUXT_APP_BASE_URL || '/',
     head: {
       htmlAttrs: { lang: 'en' },
-      title: 'TypeFix — English ⇄ Persian keyboard layout converter for Linux',
+      title: 'TypeFix',
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         {
