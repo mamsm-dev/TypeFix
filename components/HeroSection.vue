@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { scrollToSection } from '~/utils/scroll'
 import { REPO_URL } from '~/composables/useSite'
+const base = useRuntimeConfig().app.baseURL
 const { t } = useSite()
 </script>
 
 <template>
   <section id="top" class="relative overflow-hidden">
-    <div class="pointer-events-none absolute -top-40 left-1/2 -z-10 h-[34rem] w-[34rem] -translate-x-1/2 rounded-full bg-accent/25 blur-[120px]" />
-    <div class="pointer-events-none absolute right-0 top-40 -z-10 h-72 w-72 rounded-full bg-accent-light/10 blur-[100px]" />
+    <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(40rem_28rem_at_50%_-5%,rgba(24,176,176,0.25),transparent_70%),radial-gradient(22rem_18rem_at_95%_30%,rgba(95,212,212,0.12),transparent_70%)]" />
 
     <div class="mx-auto grid max-w-6xl items-center gap-14 px-4 pb-20 pt-16 md:grid-cols-[1.1fr_1fr] md:pt-24">
       <div>

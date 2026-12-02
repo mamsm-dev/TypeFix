@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { scrollToSection } from '~/utils/scroll'
 import { REPO_URL } from '~/composables/useSite'
+const base = useRuntimeConfig().app.baseURL
 const { t, toggleLang, toggleTheme } = useSite()
 </script>
 

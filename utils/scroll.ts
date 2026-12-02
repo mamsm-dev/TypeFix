@@ -8,9 +8,9 @@ export function scrollToSection(event: MouseEvent, id: string) {
   if (id !== 'top' && !target) return
   event.preventDefault()
   if (target) {
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    target.scrollIntoView({ block: 'start' })
   } else {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0 })
   }
   history.replaceState(history.state, '', id === 'top' ? window.location.pathname : `#${id}`)
 }
