@@ -29,7 +29,14 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: |
+          # npm occasionally fails with an internal arborist error; retry cleanly.
+          for attempt in 1 2 3; do
+            npm install --no-audit --no-fund --legacy-peer-deps && exit 0
+            echo "npm install failed (attempt ${attempt}), retrying"
+            rm -rf node_modules package-lock.json
+          done
+          exit 1
 
       - name: Generate static site
         env:
