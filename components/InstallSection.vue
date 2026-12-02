@@ -51,38 +51,52 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section id="install" class="mx-auto max-w-6xl scroll-mt-16 px-4 py-16">
-    <h2 class="text-2xl font-bold sm:text-3xl">{{ t.install.title }}</h2>
-    <p class="mt-3 max-w-2xl text-slate-600 dark:text-slate-300">{{ t.install.intro }}</p>
+  <section id="install" class="mx-auto max-w-6xl scroll-mt-16 px-4 py-20">
+    <div class="max-w-2xl">
+      <span class="eyebrow">Linux · x86_64</span>
+      <h2 class="section-title">{{ t.install.title }}</h2>
+      <p class="mt-4 text-slate-600 dark:text-slate-400">{{ t.install.intro }}</p>
+    </div>
 
-    <div class="mt-8 flex flex-wrap gap-2" role="tablist">
+    <div class="mt-10 inline-flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-white/70 p-1.5 dark:border-white/10 dark:bg-white/5" role="tablist">
       <button
         v-for="item in t.install.tabs"
         :key="item.id"
         type="button"
         role="tab"
         :aria-selected="tab === item.id"
-        class="btn !py-2"
-        :class="tab === item.id ? 'btn-primary' : 'btn-ghost'"
+        class="rounded-xl px-4 py-2 text-sm font-semibold transition"
+        :class="tab === item.id ? 'bg-accent text-accent-ink shadow' : 'text-slate-600 hover:text-accent-dark dark:text-slate-300 dark:hover:text-accent-light'"
         @click="tab = item.id"
       >
         {{ item.label }}
       </button>
     </div>
 
-    <div class="card mt-4">
-      <p class="text-sm text-slate-500 dark:text-slate-400">
-        {{ t.install.latest }}:
-        <strong v-if="tag">{{ tag }}</strong>
-        <span v-else-if="loading">{{ t.install.loading }}</span>
-      </p>
-      <div class="mt-4 flex flex-wrap items-center gap-3">
-        <a v-if="asset" :href="asset.browser_download_url" class="btn btn-primary">{{ t.install.download }} · {{ asset.name }}</a>
-        <a v-else :href="`${REPO_URL}/releases/latest`" class="btn btn-primary" target="_blank" rel="noopener">{{ t.install.fallback }}</a>
+    <div class="mt-5 grid gap-5 lg:grid-cols-[1fr_1.2fr]">
+      <div class="card flex flex-col justify-between">
+        <div>
+          <p class="text-sm text-slate-500 dark:text-slate-400">
+            {{ t.install.latest }}
+            <strong v-if="tag" class="ms-1 rounded-md bg-accent/15 px-2 py-0.5 text-accent-dark dark:text-accent-light" dir="ltr">{{ tag }}</strong>
+            <span v-else-if="loading" class="ms-1">{{ t.install.loading }}</span>
+          </p>
+          <p class="mt-4 text-sm leading-relaxed">{{ t.install.verify }}</p>
+          <p class="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{{ t.install.portals }}</p>
+        </div>
+        <div class="mt-6">
+          <a v-if="asset" :href="asset.browser_download_url" class="btn btn-primary w-full" dir="ltr">{{ t.install.download }} · {{ asset.name }}</a>
+          <a v-else :href="`${REPO_URL}/releases/latest`" class="btn btn-primary w-full" target="_blank" rel="noopener">{{ t.install.fallback }}</a>
+        </div>
       </div>
-      <pre class="mt-4 overflow-x-auto rounded-lg bg-slate-900 p-4 text-sm text-slate-100" dir="ltr"><code>{{ command }}</code></pre>
-      <p class="mt-4 text-sm text-slate-600 dark:text-slate-300">{{ t.install.verify }}</p>
-      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ t.install.portals }}</p>
+
+      <div class="overflow-hidden rounded-2xl border border-slate-800 bg-[#0b1214] shadow-xl" dir="ltr">
+        <div class="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+          <span class="h-3 w-3 rounded-full bg-red-400" /><span class="h-3 w-3 rounded-full bg-amber-400" /><span class="h-3 w-3 rounded-full bg-emerald-400" />
+          <span class="ms-3 text-xs text-slate-500">terminal</span>
+        </div>
+        <pre class="overflow-x-auto p-5 text-sm leading-relaxed text-slate-100"><code><span class="select-none text-accent">$ </span>{{ command }}</code></pre>
+      </div>
     </div>
   </section>
 </template>

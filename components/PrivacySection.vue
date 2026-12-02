@@ -3,11 +3,16 @@ const { t } = useSite()
 </script>
 
 <template>
-  <section id="privacy" class="mx-auto max-w-6xl scroll-mt-16 px-4 py-16">
-    <h2 class="text-2xl font-bold sm:text-3xl">{{ t.privacy.title }}</h2>
-    <ul class="mt-8 grid gap-3 md:grid-cols-2">
-      <li v-for="(item, i) in t.privacy.items" :key="i" class="card flex gap-3 text-sm">
-        <span class="mt-1 h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+  <section id="privacy" class="mx-auto max-w-6xl scroll-mt-16 px-4 py-20">
+    <div class="max-w-2xl">
+      <span class="eyebrow">Privacy</span>
+      <h2 class="section-title">{{ t.privacy.title }}</h2>
+    </div>
+    <ul class="mt-12 grid gap-5 md:grid-cols-2">
+      <li v-for="(item, i) in t.privacy.items" :key="i" class="card card-hover flex gap-4 text-sm leading-relaxed">
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent-dark dark:text-accent-light">
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+        </span>
         <span>{{ item }}</span>
       </li>
     </ul>
