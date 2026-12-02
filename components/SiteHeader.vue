@@ -1,22 +1,22 @@
 <script setup lang="ts">
+import { scrollToSection } from '~/utils/scroll'
 import { REPO_URL } from '~/composables/useSite'
 const { t, toggleLang, toggleTheme } = useSite()
-const base = useRuntimeConfig().app.baseURL
 </script>
 
 <template>
   <header class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur dark:border-white/10 dark:bg-[#0b1516]/80">
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-      <a :href="`${base}#top`" class="flex items-center gap-2 font-bold">
+      <a href="#top" @click="scrollToSection($event, 'top')" class="flex items-center gap-2 font-bold">
         <img :src="`${base}favicon.png`" alt="" class="h-8 w-8 rounded-lg" width="32" height="32" />
         <span>TypeFix</span>
       </a>
       <nav class="hidden items-center gap-6 text-sm md:flex">
-        <a :href="`${base}#features`" class="hover:text-accent">{{ t.nav.features }}</a>
-        <a :href="`${base}#how`" class="hover:text-accent">{{ t.nav.how }}</a>
-        <a :href="`${base}#install`" class="hover:text-accent">{{ t.nav.install }}</a>
-        <a :href="`${base}#compat`" class="hover:text-accent">{{ t.nav.compat }}</a>
-        <a :href="`${base}#privacy`" class="hover:text-accent">{{ t.nav.privacy }}</a>
+        <a href="#features" @click="scrollToSection($event, 'features')" class="hover:text-accent">{{ t.nav.features }}</a>
+        <a href="#how" @click="scrollToSection($event, 'how')" class="hover:text-accent">{{ t.nav.how }}</a>
+        <a href="#install" @click="scrollToSection($event, 'install')" class="hover:text-accent">{{ t.nav.install }}</a>
+        <a href="#compat" @click="scrollToSection($event, 'compat')" class="hover:text-accent">{{ t.nav.compat }}</a>
+        <a href="#privacy" @click="scrollToSection($event, 'privacy')" class="hover:text-accent">{{ t.nav.privacy }}</a>
       </nav>
       <div class="flex items-center gap-2">
         <button class="btn btn-ghost !px-3 !py-1.5" type="button" @click="toggleLang">{{ t.ui.lang }}</button>

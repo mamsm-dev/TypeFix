@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { scrollToSection } from '~/utils/scroll'
 import { REPO_URL } from '~/composables/useSite'
 const { t } = useSite()
-const base = useRuntimeConfig().app.baseURL
 </script>
 
 <template>
@@ -20,7 +20,7 @@ const base = useRuntimeConfig().app.baseURL
         </h1>
         <p class="mt-6 max-w-xl text-lg text-slate-600 dark:text-slate-400">{{ t.hero.subtitle }}</p>
         <div class="mt-9 flex flex-wrap gap-3">
-          <a :href="`${base}#install`" class="btn btn-primary !px-7 !py-3 text-base">{{ t.hero.download }}</a>
+          <a href="#install" @click="scrollToSection($event, 'install')" class="btn btn-primary !px-7 !py-3 text-base">{{ t.hero.download }}</a>
           <a :href="REPO_URL" class="btn btn-ghost !px-7 !py-3 text-base" target="_blank" rel="noopener">{{ t.hero.github }}</a>
         </div>
         <p class="mt-5 text-sm text-slate-500 dark:text-slate-500">{{ t.hero.note }}</p>

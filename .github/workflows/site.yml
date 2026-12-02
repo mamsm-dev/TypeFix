@@ -48,6 +48,9 @@ jobs:
           test -f .output/public/index.html
           grep -q "TypeFix" .output/public/index.html
           touch .output/public/.nojekyll
+          echo "--- base and in-page links in generated index.html:"
+          grep -o "<base[^>]*>" .output/public/index.html || echo "(no base tag)"
+          grep -o "href=\"#[a-z]*\"" .output/public/index.html | sort | uniq -c
           ls .output/public
 
       - uses: actions/upload-pages-artifact@v3
