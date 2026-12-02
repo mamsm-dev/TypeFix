@@ -32,6 +32,15 @@ function match(id: string): Asset | undefined {
 const current = computed(() => t.value.install.tabs.find((x) => x.id === tab.value)!)
 const asset = computed(() => match(tab.value))
 const command = computed(() => current.value.hint.replaceAll('VERSION', version.value || 'X.Y.Z'))
+const copied = ref(false)
+
+async function copyCommand() {
+  try {
+    await navigator.clipboard.writeText(command.value)
+    copied.value = true
+    setTimeout(() => (copied.value = false), 1500)
+  } catch {}
+}
 
 onMounted(async () => {
   try {
@@ -58,7 +67,7 @@ onMounted(async () => {
       <p class="mt-4 text-slate-600 dark:text-slate-400">{{ t.install.intro }}</p>
     </div>
 
-    <div class="mt-10 inline-flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-white/70 p-1.5 dark:border-white/10 dark:bg-white/5" role="tablist">
+    <div class="mx-auto mt-10 flex w-fit max-w-full flex-wrap justify-center gap-1 rounded-2xl border border-slate-200 bg-white/70 p-1.5 dark:border-white/10 dark:bg-white/5" role="tablist">
       <button
         v-for="item in t.install.tabs"
         :key="item.id"
@@ -94,8 +103,18 @@ onMounted(async () => {
         <div class="flex items-center gap-2 border-b border-white/10 px-4 py-3">
           <span class="h-3 w-3 rounded-full bg-red-400" /><span class="h-3 w-3 rounded-full bg-amber-400" /><span class="h-3 w-3 rounded-full bg-emerald-400" />
           <span class="ms-3 text-xs text-slate-500">terminal</span>
+          <button
+            type="button"
+            class="ms-auto inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1 text-xs text-slate-300 transition hover:border-accent hover:text-accent-light"
+            :aria-label="copied ? 'Copied' : 'Copy command'"
+            @click="copyCommand"
+          >
+            <svg v-if="!copied" viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+            <svg v-else viewBox="0 0 24 24" class="h-3.5 w-3.5 text-accent" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+            <span>{{ copied ? 'Copied' : 'Copy' }}</span>
+          </button>
         </div>
-        <pre class="overflow-x-auto p-5 text-sm leading-relaxed text-slate-100"><code><span class="select-none text-accent">$ </span>{{ command }}</code></pre>
+        <pre class="whitespace-pre-wrap break-all p-5 text-sm leading-relaxed text-slate-100"><code><span class="select-none text-accent">$ </span>{{ command }}</code></pre>
       </div>
     </div>
   </section>

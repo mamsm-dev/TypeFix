@@ -10,12 +10,7 @@ const icons = ['keyboard', 'swap', 'sliders', 'palette', 'tray', 'monitor', 'bel
       <h2 class="section-title">{{ t.features.title }}</h2>
     </div>
     <div class="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-      <article
-        v-for="(item, i) in t.features.items"
-        :key="i"
-        class="card card-hover"
-        :class="i === 0 ? 'lg:col-span-2' : ''"
-      >
+      <article v-for="(item, i) in t.features.items" :key="i" class="card card-hover">
         <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-accent/15 text-accent-dark dark:text-accent-light">
           <Icon :name="icons[i]" />
         </div>
