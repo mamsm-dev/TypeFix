@@ -3,6 +3,14 @@
 Each version's section is used as the GitHub release notes when its `v*` tag is pushed
 (the release workflow fails if the section is missing). Newest version first.
 
+## [0.6.1]
+
+### Fixed
+- Persian to English conversion: text copied from other applications often uses the Arabic letters `ي` and `ك`, Arabic-Indic digits or invisible direction marks. These were converted to wrong characters (shifted keys) or left in the result. They are now normalized to the Persian letters and digits of the keyboard layout before converting.
+
+### فارسی
+- تبدیل فارسی به انگلیسی: متن کپی‌شده از برنامه‌های دیگر اغلب حروف عربی «ي» و «ك»، ارقام عربی‌هندی یا نشانه‌های نامرئی جهت متن دارد. این‌ها به نویسهٔ اشتباه (کلید شیفت‌دار) تبدیل می‌شدند یا در نتیجه باقی می‌ماندند. اکنون پیش از تبدیل به حروف و ارقام فارسی چیدمان کیبورد نرمال می‌شوند.
+
 ## [0.6.0]
 
 ### Added
