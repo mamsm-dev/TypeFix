@@ -13,6 +13,7 @@ TypeFix detects likely English ⇄ Persian keyboard-layout mistakes on Linux and
 - Explicit foreground session loop that delivers non-empty session actions to a caller-provided callback.
 - `typefix-gui` settings window: record a new shortcut, switch typing suggestions on/off, choose theme (system/light/dark) and interface language; closing it keeps TypeFix running in the background.
 - `typefix` foreground app: a configurable global shortcut converts the selected text between the English and Persian layouts (the layout map is built from your active XKB layouts); optional `--suggest` mode shows typing suggestions with `notify-send`.
+- Start at login: the deb, rpm and Arch packages install an XDG autostart entry, and the settings window has a "Start at login" switch that also works for the AppImage. `typefix-gui --background` starts without showing the window; the first run opens it and, on Wayland, asks once for the shortcut and keyboard permissions.
 - Wayland (KDE Plasma): the same shortcut conversion through the XDG GlobalShortcuts and RemoteDesktop portals and the data-control clipboard protocol.
 - Release packages (AppImage, `.deb`, `.rpm`, Arch) built by CI and published on GitHub Releases.
 - Automated Xvfb integration coverage, including an end-to-end English-to-Persian suggestion test.
