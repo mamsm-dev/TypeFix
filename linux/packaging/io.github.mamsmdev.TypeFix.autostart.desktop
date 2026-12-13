@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TypeFix
+Name[fa]=تایپ‌فیکس
+Comment=Convert text between English and Persian keyboard layouts
+Comment[fa]=تبدیل متن بین چیدمان صفحه‌کلید انگلیسی و فارسی
+Exec=typefix-gui --background
+Icon=typefix
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=3
+X-KDE-autostart-after=panel

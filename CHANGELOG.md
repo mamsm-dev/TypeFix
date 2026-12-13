@@ -3,6 +3,18 @@
 Each version's section is used as the GitHub release notes when its `v*` tag is pushed
 (the release workflow fails if the section is missing). Newest version first.
 
+## [0.6.0]
+
+### Added
+- Start at login. The deb, rpm and Arch packages install an XDG autostart entry, so TypeFix starts in the background after you log in (no window is shown). The settings window has a "Start at login" switch that works for every install type, including the AppImage, by writing a per-user entry in `~/.config/autostart`.
+- First run: the window opens and, on Wayland, the desktop asks for the shortcut and keyboard permissions once. The permission is remembered, so later logins start silently.
+- `typefix-gui --background` starts without showing the window; it is shown automatically when the first run or an error needs your attention.
+
+### فارسی
+- اجرای خودکار هنگام ورود به سیستم. بسته‌های deb، rpm و Arch یک ورودی autostart استاندارد نصب می‌کنند تا TypeFix پس از ورود، بدون نمایش پنجره در پس‌زمینه اجرا شود. در پنجرهٔ تنظیمات کلید «اجرای خودکار هنگام ورود» برای همهٔ انواع نصب، از جمله AppImage، وجود دارد.
+- اجرای نخست: پنجره باز می‌شود و در Wayland دسکتاپ یک‌بار برای میان‌بر و ورودی صفحه‌کلید اجازه می‌گیرد. اجازه به خاطر سپرده می‌شود و ورودهای بعدی بی‌صدا انجام می‌شود.
+- گزینهٔ `typefix-gui --background` بدون نمایش پنجره اجرا می‌شود و در اجرای نخست یا هنگام خطا پنجره را نشان می‌دهد.
+
 ## [0.5.3]
 
 ### Fixed

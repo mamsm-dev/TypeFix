@@ -15,7 +15,7 @@ use std::time::Duration;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{gdk, gdk_pixbuf};
-use typefix_core::{config::Config, service::Service, shortcut::Shortcut, Language};
+use typefix_core::{autostart, config::{config_path, Config}, service::Service, shortcut::Shortcut, Language};
 
 const APP_ID: &str = "io.github.mamsmdev.TypeFix";
 const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+Space";
@@ -47,6 +47,8 @@ struct Text {
     theme_dark: &'static str,
     language: &'static str,
     background_hint: &'static str,
+    startup_title: &'static str,
+    startup_hint: &'static str,
     quit: &'static str,
 }
 
@@ -73,6 +75,8 @@ fn text(persian: bool) -> Text {
             theme_dark: "تیره",
             language: "زبان",
             background_hint: "بستن پنجره، TypeFix را در پس‌زمینه فعال نگه می‌دارد. برای نمایش دوباره، برنامه را دوباره باز کنید.",
+            startup_title: "اجرای خودکار هنگام ورود",
+            startup_hint: "پس از ورود به سیستم، TypeFix خودکار و بدون نمایش پنجره در پس‌زمینه اجرا می‌شود. در Wayland بار اول از شما برای میان‌بر و ورودی صفحه‌کلید اجازه گرفته می‌شود.",
             quit: "خروج",
         }
     } else {
@@ -97,6 +101,8 @@ fn text(persian: bool) -> Text {
             theme_dark: "Dark",
             language: "Language",
             background_hint: "Closing the window keeps TypeFix running in the background. Open TypeFix again to show it.",
+            startup_title: "Start at login",
+            startup_hint: "TypeFix starts automatically in the background after you log in, without showing this window. On Wayland you are asked once for the shortcut and keyboard permissions.",
             quit: "Quit",
         }
     }
@@ -367,6 +373,8 @@ struct State {
     /// A message to show instead of the "active" status.
     problem: RefCell<Option<String>>,
     tray: RefCell<Option<ksni::Handle<TypeFixTray>>>,
+    /// True while a background start (`--background`) keeps the window hidden.
+    hide_window: Cell<bool>,
 }
 
 impl State {
@@ -592,6 +600,30 @@ impl State {
         suggest_card.pack_start(&direction_row, false, false, 0);
         root.pack_start(&suggest_card, false, false, 0);
 
+        // Start at login card.
+        let startup_card = card();
+        let startup_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let startup_text = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        startup_text.pack_start(&label(t.startup_title, &["tf-section"]), false, false, 0);
+        startup_text.pack_start(&label(t.startup_hint, &["tf-muted"]), false, false, 0);
+        startup_row.pack_start(&startup_text, true, true, 0);
+        let startup_switch = gtk::Switch::new();
+        startup_switch.set_valign(gtk::Align::Center);
+        startup_switch.set_active(autostart::is_enabled());
+        {
+            let state = Rc::clone(self);
+            startup_switch.connect_state_set(move |_, on| {
+                if let Err(error) = autostart::set_enabled(on) {
+                    *state.problem.borrow_mut() = Some(error);
+                    state.render_later();
+                }
+                glib::Propagation::Proceed
+            });
+        }
+        startup_row.pack_end(&startup_switch, false, false, 0);
+        startup_card.pack_start(&startup_row, false, false, 0);
+        root.pack_start(&startup_card, false, false, 0);
+
         // Appearance card.
         let look_card = card();
         look_card.pack_start(&label(t.appearance, &["tf-section"]), false, false, 0);
@@ -659,7 +691,10 @@ impl State {
         root.pack_start(&footer, false, false, 0);
 
         self.window.add(&root);
-        self.window.show_all();
+        root.show_all();
+        if !self.hide_window.get() {
+            self.window.show();
+        }
     }
 
     /// Handles a key press while the shortcut recorder is active.
@@ -711,10 +746,16 @@ fn build(app: &gtk::Application) -> Rc<State> {
         );
     }
 
+    // `--background` (used by the autostart entry) starts without showing the window.
+    let background = std::env::args().any(|arg| arg == "--background");
+    // No config file yet means this is the first run: show the window.
+    let first_run = config_path().map(|path| !path.exists()).unwrap_or(true);
     let mut problem = None;
+    let mut load_failed = None;
     let config = match Config::load() {
         Ok(config) => config,
         Err(error) => {
+            load_failed = Some(error.clone());
             problem = Some(error);
             Config::default()
         }
@@ -729,19 +770,8 @@ fn build(app: &gtk::Application) -> Rc<State> {
         recording: Cell::new(false),
         problem: RefCell::new(problem),
         tray: RefCell::new(None),
+        hide_window: Cell::new(background && !first_run && load_failed.is_none()),
     });
-
-    // Start the background workers with the saved settings.
-    let shortcut = state.shortcut_text();
-    if let Err(error) = state.apply_shortcut(&shortcut) {
-        *state.problem.borrow_mut() = Some(error);
-    }
-    if state.suggest_on() {
-        if let Err(error) = state.restart_suggest() {
-            state.config.borrow_mut().suggest = Some(false);
-            *state.problem.borrow_mut() = Some(error);
-        }
-    }
 
     {
         let state = Rc::clone(&state);
@@ -779,6 +809,34 @@ fn build(app: &gtk::Application) -> Rc<State> {
     }
 
     state.render();
+
+    // Start the background workers with the saved settings shortly after the
+    // window had a chance to appear. On the first run (Wayland) the desktop
+    // asks for the shortcut and keyboard permissions here, and this call waits
+    // for the answer. If anything fails, a hidden window is shown with the error.
+    {
+        let state = Rc::clone(&state);
+        glib::timeout_add_local_once(Duration::from_millis(300), move || {
+            let shortcut = state.shortcut_text();
+            if let Err(error) = state.apply_shortcut(&shortcut) {
+                *state.problem.borrow_mut() = Some(error);
+            }
+            if state.suggest_on() {
+                if let Err(error) = state.restart_suggest() {
+                    state.config.borrow_mut().suggest = Some(false);
+                    *state.problem.borrow_mut() = Some(error);
+                }
+            }
+            if state.problem.borrow().is_some() {
+                state.hide_window.set(false);
+            }
+            state.render();
+            if !state.hide_window.get() {
+                state.window.present();
+            }
+            state.hide_window.set(false);
+        });
+    }
     state
 }
 
@@ -799,5 +857,7 @@ fn main() {
         }
     });
 
-    app.run();
+    // The command line is read by `build`; GTK must not reject `--background`.
+    let program = std::env::args().next().unwrap_or_else(|| "typefix-gui".to_owned());
+    app.run_with_args(&[program]);
 }

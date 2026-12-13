@@ -36,6 +36,7 @@ package() {
   install -Dm644 "$root/Resources/en_50k.txt" "$pkgdir/usr/share/typefix/en_50k.txt"
   install -Dm644 "$root/Resources/fa_50k.txt" "$pkgdir/usr/share/typefix/fa_50k.txt"
   install -Dm644 "$root/linux/packaging/io.github.mamsmdev.TypeFix.desktop" "$pkgdir/usr/share/applications/io.github.mamsmdev.TypeFix.desktop"
+  install -Dm644 "$root/linux/packaging/io.github.mamsmdev.TypeFix.autostart.desktop" "$pkgdir/etc/xdg/autostart/io.github.mamsmdev.TypeFix.desktop"
   install -Dm644 "$root/icon/icon_1024.png" "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/typefix.png"
   install -Dm644 "$root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

@@ -1,6 +1,6 @@
 [package]
 name = "typefix-linux-core"
-version = "0.5.3"
+version = "0.6.0"
 edition = "2021"
 license = "MIT"
 description = "Shared English/Persian keyboard-layout mistake detection core"
@@ -67,6 +67,7 @@ assets = [
     ["../Resources/en_50k.txt", "usr/share/typefix/", "644"],
     ["../Resources/fa_50k.txt", "usr/share/typefix/", "644"],
     ["packaging/io.github.mamsmdev.TypeFix.desktop", "usr/share/applications/", "644"],
+    ["packaging/io.github.mamsmdev.TypeFix.autostart.desktop", "etc/xdg/autostart/io.github.mamsmdev.TypeFix.desktop", "644"],
     ["../icon/icon_1024.png", "usr/share/icons/hicolor/1024x1024/apps/typefix.png", "644"],
     ["packaging/icons/typefix-16.png", "usr/share/icons/hicolor/16x16/apps/typefix.png", "644"],
     ["packaging/icons/typefix-32.png", "usr/share/icons/hicolor/32x32/apps/typefix.png", "644"],
@@ -90,6 +91,7 @@ assets = [
     { source = "../Resources/en_50k.txt", dest = "/usr/share/typefix/en_50k.txt", mode = "644" },
     { source = "../Resources/fa_50k.txt", dest = "/usr/share/typefix/fa_50k.txt", mode = "644" },
     { source = "packaging/io.github.mamsmdev.TypeFix.desktop", dest = "/usr/share/applications/io.github.mamsmdev.TypeFix.desktop", mode = "644" },
+    { source = "packaging/io.github.mamsmdev.TypeFix.autostart.desktop", dest = "/etc/xdg/autostart/io.github.mamsmdev.TypeFix.desktop", mode = "644" },
     { source = "../icon/icon_1024.png", dest = "/usr/share/icons/hicolor/1024x1024/apps/typefix.png", mode = "644" },
     { source = "packaging/icons/typefix-16.png", dest = "/usr/share/icons/hicolor/16x16/apps/typefix.png", mode = "644" },
     { source = "packaging/icons/typefix-32.png", dest = "/usr/share/icons/hicolor/32x32/apps/typefix.png", mode = "644" },

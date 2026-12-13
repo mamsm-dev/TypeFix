@@ -129,6 +129,7 @@ pub fn suggest(dicts: &Dictionaries, map: &LayoutMap, typed: &str, language: Lan
     })
 }
 
+pub mod autostart;
 pub mod compose;
 pub mod config;
 pub mod convert;
