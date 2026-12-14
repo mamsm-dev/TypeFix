@@ -138,9 +138,27 @@ pub fn notify(title: &str, body: &str) {
     }
 }
 
-fn notify_suggestion(suggestion: &Suggestion) {
-    let body = format!("{}  \u{2192}  {}", suggestion.original, suggestion.converted);
-    notify("TypeFix", &body);
+fn suggestion_notification_body() -> &'static str {
+    "Possible keyboard-layout mismatch. Text preview is disabled to keep typed content out of desktop notifications."
+}
+
+fn notify_suggestion(_suggestion: &Suggestion) {
+    // Never pass typed or converted text to notify-send, stderr, or another process.
+    // The suggestion remains transient in this process until an in-app preview exists.
+    notify("TypeFix", suggestion_notification_body());
+}
+
+#[cfg(test)]
+mod notification_privacy_tests {
+    use super::suggestion_notification_body;
+
+    #[test]
+    fn suggestion_notification_contains_no_typed_text_preview() {
+        let body = suggestion_notification_body();
+        assert!(!body.contains("original"));
+        assert!(!body.contains("converted"));
+        assert!(body.contains("Text preview is disabled"));
+    }
 }
 
 /// Finds the directory holding `en_50k.txt` and `fa_50k.txt`.
