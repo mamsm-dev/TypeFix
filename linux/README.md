@@ -38,7 +38,7 @@ Input-method support depends on the active input method and on applications acce
 
 Implemented: shared English/Persian detection; backend-neutral typing and Compose state; X11/XInput2 event delivery; XKB translation using server-supplied modifier/group snapshots; key classification; focus and keymap-change handling; and a callback-driven foreground session loop.
 
-Not implemented: a GNOME Wayland backend, IBus and Fcitx5 input-method integration, and typing suggestions on Wayland. Selected-text replacement uses clipboard + Shift+Insert and is only lightly tested across applications. Suggestions are shown as desktop notifications by the foreground `typefix` binary.
+Not implemented: a GNOME Wayland backend, IBus and Fcitx5 input-method integration, and typing suggestions on Wayland. Selected-text replacement uses clipboard + Shift+Insert and is only lightly tested across applications. Suggestion events currently produce a generic desktop notification only; the typed and converted text is not included. An in-app preview is not implemented yet.
 
 See [SESSION.md](SESSION.md) for the event/session contract and [SECURITY.md](SECURITY.md) for the privacy boundary.
 
@@ -57,9 +57,9 @@ CI (`linux-ui-preview.yml`) starts the window under Xvfb for the four theme/lang
 `src/bin/typefix.rs` is a foreground frontend (X11 or Wayland) with two parts:
 
 - **Shortcut mode (default).** `hotkey.rs` passively grabs one configurable key combination (default `Ctrl+Alt+Space`, set with `--shortcut` or `~/.config/typefix/config`, parsed by `shortcut.rs`/`config.rs`). On a press it waits for the modifiers to be released, reads the PRIMARY selection (`arboard`), converts it with `convert.rs` (direction detected from the text, layout maps built from the active XKB groups: `us` or the first non-`ir` layout, and `ir`), puts the result on the CLIPBOARD only (taking over PRIMARY would make the application drop its selection and the paste would no longer replace it), sends one synthetic Shift+Insert through XTest, and restores the previous clipboard text.
-- **Suggestion mode (`--suggest`, off by default).** Runs `X11SessionConnection::run_session_loop()` on a separate connection and shows each suggestion with `notify-send` (falling back to the terminal). `--source en|fa` selects the direction; dictionaries are found via `--data-dir`, `TYPEFIX_DATA_DIR`, `../share/typefix` next to the binary (AppImage), `/usr/share/typefix`, or the repository's `Resources/`.
+- **Suggestion mode (`--suggest`, off by default).** Runs `X11SessionConnection::run_session_loop()` on a separate connection and emits only a generic, content-free warning through `notify-send` (falling back to a generic terminal warning). The notification never contains the typed word or its conversion. `--source en|fa` selects the direction; dictionaries are found via `--data-dir`, `TYPEFIX_DATA_DIR`, `../share/typefix` next to the binary (AppImage), `/usr/share/typefix`, or the repository's `Resources/`.
 
-Selected and suggested text is kept in memory only. Suggestion text is handed to `notify-send` and thus to the desktop notification service, which may retain it; see [SECURITY.md](SECURITY.md).
+Selected and suggested text is processed in memory only. Suggestion notifications contain no typed content; see [SECURITY.md](SECURITY.md).
 
 ## Release artifacts
 
