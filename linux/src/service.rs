@@ -138,26 +138,32 @@ pub fn notify(title: &str, body: &str) {
     }
 }
 
-fn suggestion_notification_body() -> &'static str {
+fn suggestion_notification_body(_suggestion: &Suggestion) -> &'static str {
     "Possible keyboard-layout mismatch. Text preview is disabled to keep typed content out of desktop notifications."
 }
 
-fn notify_suggestion(_suggestion: &Suggestion) {
+fn notify_suggestion(suggestion: &Suggestion) {
     // Never pass typed or converted text to notify-send, stderr, or another process.
     // The suggestion remains transient in this process until an in-app preview exists.
-    notify("TypeFix", suggestion_notification_body());
+    notify("TypeFix", suggestion_notification_body(suggestion));
 }
 
 #[cfg(test)]
 mod notification_privacy_tests {
     use super::suggestion_notification_body;
+    use crate::{Language, Suggestion};
 
     #[test]
-    fn suggestion_notification_contains_no_typed_text_preview() {
-        let body = suggestion_notification_body();
-        assert!(!body.contains("original"));
-        assert!(!body.contains("converted"));
-        assert!(body.contains("Text preview is disabled"));
+    fn notification_body_excludes_original_and_converted_suggestion_canaries() {
+        let suggestion = Suggestion {
+            original: "TYPEFIX_ORIGINAL_CANARY".to_owned(),
+            converted: "TYPEFIX_CONVERTED_CANARY".to_owned(),
+            source: Language::English,
+        };
+        let body = suggestion_notification_body(&suggestion);
+        assert!(body.contains("Possible keyboard-layout mismatch"));
+        assert!(!body.contains(&suggestion.original));
+        assert!(!body.contains(&suggestion.converted));
     }
 }
 
